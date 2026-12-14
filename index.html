@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
+  <meta name="theme-color" content="#14161c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Deutsch · Karten</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Login: who is learning -->
+  <section id="login" class="screen">
+    <h1>Deutsch&nbsp;🇩🇪</h1>
+    <p class="muted">Кто учит?</p>
+    <form id="loginForm">
+      <input id="learnerInput" maxlength="40" placeholder="Имя" autocomplete="off" required>
+      <button type="submit" class="primary">Начать</button>
+    </form>
+  </section>
+
+  <!-- Main: settings + card -->
+  <section id="main" class="screen hidden">
+    <header>
+      <button id="switchLearner" class="chip" title="Сменить ученика"></button>
+      <select id="topicSelect"></select>
+      <select id="dirSelect">
+        <option value="de">DE → RU</option>
+        <option value="ru">RU → DE</option>
+        <option value="mix">Вперемешку</option>
+      </select>
+    </header>
+
+    <div id="stats" class="muted"></div>
+
+    <div id="cardWrap">
+      <div id="card" class="card">
+        <div class="face front">
+          <div class="label" id="frontLabel"></div>
+          <div class="word" id="frontWord"></div>
+          <div class="hint muted">нажми, чтобы перевернуть</div>
+        </div>
+        <div class="face back">
+          <div class="label" id="backLabel"></div>
+          <div class="word" id="backWord"></div>
+          <div class="extra" id="backExtra"></div>
+        </div>
+      </div>
+      <button id="speakBtn" class="speak" title="Произнести">🔊</button>
+    </div>
+
+    <div id="answerBtns" class="answers">
+      <button id="btnWrong" class="wrong">✗ Не знаю</button>
+      <button id="btnRight" class="right">✓ Знаю</button>
+    </div>
+
+    <div id="done" class="done hidden">
+      <div class="big">🎉</div>
+      <p>Карточки на сегодня закончились.</p>
+      <button id="btnAgain" class="primary">Повторить все ещё раз</button>
+    </div>
+
+    <div id="error" class="error hidden"></div>
+  </section>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
