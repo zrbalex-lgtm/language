@@ -6,6 +6,7 @@
     learner: localStorage.getItem('lang.learner') || '',
     topic: localStorage.getItem('lang.topic') || '',
     dir: localStorage.getItem('lang.dir') || 'de',
+    newPerSession: Number(localStorage.getItem('lang.new') ?? 20),
     deck: [],      // cards for the current session
     idx: 0,
     shownDir: 'de',
@@ -69,6 +70,7 @@
     $('main').classList.remove('hidden');
     $('switchLearner').textContent = '👤 ' + state.learner;
     $('dirSelect').value = state.dir;
+    $('newSelect').value = String(state.newPerSession);
     await loadTopics();
     await loadDeck(false);
   }
@@ -85,13 +87,24 @@
     } catch (e) { showError(e); }
   }
 
-  // all=false: only cards that are due now; all=true: every card in the topic
+  // all=false: due reviews + N new words (most frequent first); all=true: every already seen card
   async function loadDeck(all) {
     $('error').classList.add('hidden');
     try {
       const cards = await rpc('lang_cards', { p_learner: state.learner, p_topic: state.topic || null });
       const now = Date.now();
-      let deck = all ? cards : cards.filter((c) => new Date(c.due_at).getTime() <= now);
+      const seen = cards.filter((c) => !c.is_new);
+      let deck;
+      if (all) {
+        deck = seen.length ? seen : cards.filter((c) => c.is_new).slice(0, state.newPerSession || 20);
+      } else {
+        const due = seen.filter((c) => new Date(c.due_at).getTime() <= now);
+        const fresh = cards
+          .filter((c) => c.is_new)
+          .sort((a, b) => (a.freq_rank ?? 1e9) - (b.freq_rank ?? 1e9))
+          .slice(0, state.newPerSession);
+        deck = due.concat(fresh);
+      }
       state.deck = shuffle(deck);
       state.idx = 0;
       state.answered = 0;
@@ -209,6 +222,12 @@
     state.dir = e.target.value;
     localStorage.setItem('lang.dir', state.dir);
     render();
+  });
+
+  $('newSelect').addEventListener('change', (e) => {
+    state.newPerSession = Number(e.target.value);
+    localStorage.setItem('lang.new', String(state.newPerSession));
+    loadDeck(false);
   });
 
   $('card').addEventListener('click', flip);
