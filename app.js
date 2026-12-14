@@ -7,11 +7,13 @@
     topic: localStorage.getItem('lang.topic') || '',
     dir: localStorage.getItem('lang.dir') || 'de',
     newPerSession: Number(localStorage.getItem('lang.new') ?? 20),
+    mode: localStorage.getItem('lang.mode') || 'learn',
     deck: [],      // cards for the current session
     idx: 0,
     shownDir: 'de',
-    answered: 0,
-    right: 0
+    counts: { known: 0, learning: 0, wrong: 0 },
+    knownTotal: 0,
+    totalCards: 0
   };
 
   // ---------- Supabase RPC ----------
@@ -71,8 +73,10 @@
     $('switchLearner').textContent = '👤 ' + state.learner;
     $('dirSelect').value = state.dir;
     $('newSelect').value = String(state.newPerSession);
+    $('modeSelect').value = state.mode;
+    $('newSelect').classList.toggle('hidden', state.mode !== 'learn');
     await loadTopics();
-    await loadDeck(false);
+    await loadDeck();
   }
 
   async function loadTopics() {
@@ -87,29 +91,32 @@
     } catch (e) { showError(e); }
   }
 
-  // all=false: due reviews + N new words (most frequent first); all=true: every already seen card
-  async function loadDeck(all) {
+  // Modes:
+  //   learn - words in rotation ("learning") that are due + N new words (most frequent first); known words are skipped
+  //   all   - every word of the topic, including known ones
+  //   known - only words marked as known (to re-check them)
+  async function loadDeck() {
     $('error').classList.add('hidden');
     try {
       const cards = await rpc('lang_cards', { p_learner: state.learner, p_topic: state.topic || null });
       const now = Date.now();
-      const seen = cards.filter((c) => !c.is_new);
       let deck;
-      if (all) {
-        deck = seen.length ? seen : cards.filter((c) => c.is_new).slice(0, state.newPerSession || 20);
+      if (state.mode === 'all') {
+        deck = cards;
+      } else if (state.mode === 'known') {
+        deck = cards.filter((c) => c.known);
       } else {
-        const due = seen.filter((c) => new Date(c.due_at).getTime() <= now);
+        const due = cards.filter((c) => !c.is_new && !c.known && new Date(c.due_at).getTime() <= now);
         const fresh = cards
           .filter((c) => c.is_new)
-          .sort((a, b) => (a.freq_rank ?? 1e9) - (b.freq_rank ?? 1e9))
-          .slice(0, state.newPerSession);
-        deck = due.concat(fresh);
+          .sort((a, b) => (a.freq_rank ?? 1e9) - (b.freq_rank ?? 1e9));
+        deck = due.concat(state.newPerSession < 0 ? fresh : fresh.slice(0, state.newPerSession));
       }
       state.deck = shuffle(deck);
       state.idx = 0;
-      state.answered = 0;
-      state.right = 0;
+      state.counts = { known: 0, learning: 0, wrong: 0 };
       state.totalCards = cards.length;
+      state.knownTotal = cards.filter((c) => c.known).length;
       render();
     } catch (e) { showError(e); }
   }
@@ -155,38 +162,41 @@
       $('backWord').innerHTML = germanHtml(c);
     }
     $('backExtra').innerHTML = extra.join('<br>');
-    setAnswerEnabled(false);
+    setAnswerEnabled(true);
   }
 
   function updateStats() {
     const left = Math.max(state.deck.length - state.idx, 0);
-    $('stats').textContent = `Осталось: ${left} · Верно: ${state.right}/${state.answered} · Всего слов: ${state.totalCards ?? 0}`;
+    const k = state.counts;
+    $('stats').textContent = `Осталось: ${left} · ✓ ${k.known} · ↻ ${k.learning} · ✗ ${k.wrong}` +
+      ` · Знаю ${state.knownTotal} из ${state.totalCards}`;
   }
 
+  // Buttons stay active even before flipping: a known word can be skipped right away
   function setAnswerEnabled(on) {
-    $('btnWrong').disabled = !on;
-    $('btnRight').disabled = !on;
+    for (const id of ['btnWrong', 'btnLearn', 'btnRight']) $(id).disabled = !on;
   }
 
   function flip() {
     const card = $('card');
     card.classList.toggle('flipped');
-    // Answer only after the card was revealed once
-    if (card.classList.contains('flipped')) setAnswerEnabled(true);
   }
 
-  async function answer(correct) {
+  // result: 'known' | 'learning' | 'wrong'
+  async function answer(result) {
     const c = state.deck[state.idx];
     if (!c) return;
     setAnswerEnabled(false);
-    state.answered++;
-    if (correct) state.right++;
-    // Wrong cards come back at the end of the current session
-    else state.deck.push(c);
+    state.counts[result]++;
+    if (result === 'known' && !c.known) state.knownTotal++;
+    if (result !== 'known' && c.known) state.knownTotal--;
+    c.known = result === 'known';
+    // "Don't know" cards come back at the end of the current session
+    if (result === 'wrong') state.deck.push(c);
     state.idx++;
     render();
     try {
-      await rpc('lang_review', { p_learner: state.learner, p_word_id: c.id, p_correct: correct });
+      await rpc('lang_review', { p_learner: state.learner, p_word_id: c.id, p_result: result });
     } catch (e) { showError(e); }
   }
 
@@ -215,7 +225,7 @@
   $('topicSelect').addEventListener('change', (e) => {
     state.topic = e.target.value;
     localStorage.setItem('lang.topic', state.topic);
-    loadDeck(false);
+    loadDeck();
   });
 
   $('dirSelect').addEventListener('change', (e) => {
@@ -227,21 +237,30 @@
   $('newSelect').addEventListener('change', (e) => {
     state.newPerSession = Number(e.target.value);
     localStorage.setItem('lang.new', String(state.newPerSession));
-    loadDeck(false);
+    loadDeck();
+  });
+
+  $('modeSelect').addEventListener('change', (e) => {
+    state.mode = e.target.value;
+    localStorage.setItem('lang.mode', state.mode);
+    $('newSelect').classList.toggle('hidden', state.mode !== 'learn');
+    loadDeck();
   });
 
   $('card').addEventListener('click', flip);
   $('speakBtn').addEventListener('click', (e) => { e.stopPropagation(); speak(); });
-  $('btnRight').addEventListener('click', () => answer(true));
-  $('btnWrong').addEventListener('click', () => answer(false));
-  $('btnAgain').addEventListener('click', () => loadDeck(true));
+  $('btnRight').addEventListener('click', () => answer('known'));
+  $('btnLearn').addEventListener('click', () => answer('learning'));
+  $('btnWrong').addEventListener('click', () => answer('wrong'));
+  $('btnAgain').addEventListener('click', () => loadDeck());
 
-  // Keyboard: space = flip, arrows = answer, S = speak
+  // Keyboard: space = flip, ← don't know, ↓ learning, → know, S = speak
   document.addEventListener('keydown', (e) => {
     if ($('main').classList.contains('hidden') || e.target.tagName === 'SELECT') return;
     if (e.code === 'Space') { e.preventDefault(); flip(); }
-    else if (e.code === 'ArrowRight' && !$('btnRight').disabled) answer(true);
-    else if (e.code === 'ArrowLeft' && !$('btnWrong').disabled) answer(false);
+    else if (e.code === 'ArrowRight' && !$('btnRight').disabled) answer('known');
+    else if (e.code === 'ArrowDown' && !$('btnLearn').disabled) { e.preventDefault(); answer('learning'); }
+    else if (e.code === 'ArrowLeft' && !$('btnWrong').disabled) answer('wrong');
     else if (e.code === 'KeyS') speak();
   });
 

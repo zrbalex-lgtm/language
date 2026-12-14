@@ -9,6 +9,7 @@
   --das: #3ccf8e;
   --right: #2fbf71;
   --wrong: #e5484d;
+  --learn: #e2a336;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -109,10 +110,11 @@ header select { flex: 1; min-width: 120px; }
   z-index: 2;
 }
 
-.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.answers button { padding: 16px; font-size: 18px; font-weight: 600; border: none; }
+.answers { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.answers button { padding: 16px 6px; font-size: 17px; font-weight: 600; border: none; }
 .answers .wrong { background: var(--wrong); }
 .answers .right { background: var(--right); }
+.answers .learn { background: var(--learn); color: #1a1a1a; }
 .answers button:disabled { opacity: .35; }
 
 .done { text-align: center; }

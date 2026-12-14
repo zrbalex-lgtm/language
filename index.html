@@ -29,10 +29,17 @@
         <option value="ru">RU → DE</option>
         <option value="mix">Вперемешку</option>
       </select>
+      <select id="modeSelect" title="Что показывать">
+        <option value="learn">Учить</option>
+        <option value="all">Все слова</option>
+        <option value="known">Только «Знаю»</option>
+      </select>
       <select id="newSelect" title="Новых слов за сессию">
         <option value="10">+10 новых</option>
         <option value="20">+20 новых</option>
         <option value="50">+50 новых</option>
+        <option value="100">+100 новых</option>
+        <option value="-1">Все новые</option>
         <option value="0">Без новых</option>
       </select>
     </header>
@@ -57,13 +64,14 @@
 
     <div id="answerBtns" class="answers">
       <button id="btnWrong" class="wrong">✗ Не знаю</button>
+      <button id="btnLearn" class="learn">↻ Учу</button>
       <button id="btnRight" class="right">✓ Знаю</button>
     </div>
 
     <div id="done" class="done hidden">
       <div class="big">🎉</div>
-      <p>Карточки на сегодня закончились.</p>
-      <button id="btnAgain" class="primary">Повторить все ещё раз</button>
+      <p>Карточки закончились.</p>
+      <button id="btnAgain" class="primary">Ещё порция</button>
     </div>
 
     <div id="error" class="error hidden"></div>
