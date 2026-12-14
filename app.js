@@ -4,10 +4,11 @@
 
   const state = {
     learner: localStorage.getItem('lang.learner') || '',
-    topic: localStorage.getItem('lang.topic') || '',
+    topic: '',
     dir: localStorage.getItem('lang.dir') || 'de',
     newPerSession: Number(localStorage.getItem('lang.new') ?? 20),
     mode: localStorage.getItem('lang.mode') || 'learn',
+    kind: localStorage.getItem('lang.kind') || 'word',   // word | phrase | rektion
     deck: [],      // cards for the current session
     idx: 0,
     shownDir: 'de',
@@ -74,6 +75,7 @@
     $('dirSelect').value = state.dir;
     $('newSelect').value = String(state.newPerSession);
     $('modeSelect').value = state.mode;
+    $('kindSelect').value = state.kind;
     $('newSelect').classList.toggle('hidden', state.mode !== 'learn');
     await loadTopics();
     await loadDeck();
@@ -81,12 +83,13 @@
 
   async function loadTopics() {
     try {
-      const topics = await rpc('lang_topics');
+      const topics = await rpc('lang_topic_list', { p_kind: state.kind });
       const sel = $('topicSelect');
       const total = topics.reduce((s, t) => s + Number(t.words), 0);
       sel.innerHTML = `<option value="">Все темы (${total})</option>` +
         topics.map((t) => `<option value="${esc(t.topic)}">${esc(t.topic)} (${t.words})</option>`).join('');
-      sel.value = topics.some((t) => t.topic === state.topic) ? state.topic : '';
+      const saved = localStorage.getItem('lang.topic.' + state.kind) || '';
+      sel.value = topics.some((t) => t.topic === saved) ? saved : '';
       state.topic = sel.value;
     } catch (e) { showError(e); }
   }
@@ -98,7 +101,7 @@
   async function loadDeck() {
     $('error').classList.add('hidden');
     try {
-      const cards = await rpc('lang_cards', { p_learner: state.learner, p_topic: state.topic || null });
+      const cards = await rpc('lang_deck', { p_learner: state.learner, p_topic: state.topic || null, p_kind: state.kind });
       const now = Date.now();
       let deck;
       if (state.mode === 'all') {
@@ -203,7 +206,8 @@
   function speak() {
     const c = state.deck[state.idx];
     if (!c || !('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(germanText(c));
+    const text = germanText(c).replace(/\+\s*(Akk|Dat)\.?/g, '').replace(/[…\/]/g, ' ');
+    const u = new SpeechSynthesisUtterance(text);
     u.lang = 'de-DE';
     u.rate = 0.9;
     speechSynthesis.cancel();
@@ -224,7 +228,7 @@
 
   $('topicSelect').addEventListener('change', (e) => {
     state.topic = e.target.value;
-    localStorage.setItem('lang.topic', state.topic);
+    localStorage.setItem('lang.topic.' + state.kind, state.topic);
     loadDeck();
   });
 
@@ -238,6 +242,13 @@
     state.newPerSession = Number(e.target.value);
     localStorage.setItem('lang.new', String(state.newPerSession));
     loadDeck();
+  });
+
+  $('kindSelect').addEventListener('change', async (e) => {
+    state.kind = e.target.value;
+    localStorage.setItem('lang.kind', state.kind);
+    await loadTopics();
+    await loadDeck();
   });
 
   $('modeSelect').addEventListener('change', (e) => {

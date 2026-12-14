@@ -7,7 +7,7 @@
 - `language.words` — слова (одна строка = одна карточка): `de`, `article` (der/die/das), `plural`, `ru`, `part_of_speech`, `example_de`, `example_ru`, `topic`, `level`, `is_active`.
 - `language.progress` — прогресс по ученику (коробки Лейтнера 0–5, `due_at`).
 
-Сайт ходит в базу только через RPC-функции: `lang_cards`, `lang_review`, `lang_topics`. Напрямую к таблицам публичный ключ доступа не имеет.
+Сайт ходит в базу только через RPC-функции: `lang_deck`, `lang_topic_list`, `lang_review` (старые `lang_cards` / `lang_topics` больше не используются). Напрямую к таблицам публичный ключ доступа не имеет.
 
 Слова добавляются в Supabase Table Editor или SQL:
 
@@ -34,3 +34,9 @@ values ('Baum', 'der', 'die Bäume', 'дерево', 'Natur', 'A1');
 `freq_rank` — ранг словоформы в частотном списке [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (OpenSubtitles 2018, CC BY-SA 4.0); чем меньше, тем частотнее. Новые слова в сессию берутся по этому рангу (по умолчанию +20 за сессию).
 
 Массовая загрузка — служебная функция `language.load_words(text)`; на вход строки вида `de|article|plural|ru|pos|topic|level|freq_rank`.
+
+## Наборы (`kind`)
+
+- **word** — слова (~1400): частотный список + словарь «1000 самых распространённых немецких слов» (недостающие добавлены, переводы свои).
+- **phrase** — ходовые фразы (~200), темы: Begrüssung, Kennenlernen, Höflichkeit, Verständigung, Alltag, Gefühle, Wünsche, Einkaufen, Restaurant, Unterwegs, Gesundheit, Schule.
+- **rektion** — глагол + предлог (~110) с падежом и примером; тема = предлог (an, auf, für, mit, über …).
