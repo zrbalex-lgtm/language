@@ -94,28 +94,81 @@ async function renderLogin() {
 }
 
 async function pickLearner(l) {
-  if (l.has_pin) {
-    const pin = prompt(`PIN для ${l.name}:`);
-    if (pin === null) return;
-    const ok = await api.learnerCheck(l.id, pin);
-    if (!ok) { toast('Неверный PIN', 'bad'); return; }
-  }
+  if (l.has_pin) return askPin(l);
+  await enterAs(l);
+}
+
+async function enterAs(l) {
   S.learner = l;
   store.set('learnerId', l.id);
   await initAI();
   renderHome();
 }
 
-async function addLearner() {
-  const name = prompt('Имя ученика:');
-  if (!name || !name.trim()) return;
-  const avatar = prompt('Эмодзи для аватарки (можно оставить пустым):', '🙂') || '🙂';
-  const pin = prompt('PIN из 4 цифр (необязательно, Enter — без PIN):', '') || null;
-  try {
-    await api.learnerSave({ p_name: name.trim(), p_avatar: avatar.trim().slice(0, 4), p_pin: pin });
-    toast('Ученик добавлен');
-    renderLogin();
-  } catch (e) { toast(e.message, 'bad'); }
+function askPin(l) {
+  const input = el('input', { class: 'answer-input', type: 'password', inputmode: 'numeric',
+    maxlength: 6, placeholder: '····' });
+  const go = async () => {
+    try {
+      const ok = await api.learnerCheck(l.id, input.value.trim());
+      if (!ok) { input.value = ''; input.classList.add('shake');
+        setTimeout(() => input.classList.remove('shake'), 400); toast('Неверный PIN', 'bad'); return; }
+      await enterAs(l);
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  screen(null,
+    el('div', { class: 'hero' },
+      el('div', { class: 'avatar', text: l.avatar || '🙂' }),
+      el('h1', { text: l.name }),
+      el('p', { class: 'muted', text: 'Введи PIN' })),
+    card(input,
+      el('div', { class: 'row-btns' },
+        el('button', { class: 'btn ghost', onclick: renderLogin }, 'Назад'),
+        el('button', { class: 'btn primary', onclick: go }, 'Войти'))));
+  setTimeout(() => input.focus(), 50);
+}
+
+const AVATARS = ['🙂', '🦊', '🐱', '🐼', '🐸', '🦉', '🐙', '🦖', '🚀', '🎸', '⚽️', '🧑', '👧', '👦'];
+
+function addLearner() {
+  let avatar = '🙂';
+  const name = el('input', { class: 'cell', placeholder: 'Имя', maxlength: 40 });
+  const pin = el('input', { class: 'cell', inputmode: 'numeric', maxlength: 6,
+    placeholder: 'PIN из 4–6 цифр (необязательно)' });
+  const picker = el('div', { class: 'avatar-pick' });
+  const paint = () => {
+    picker.innerHTML = '';
+    for (const a of AVATARS) {
+      picker.append(el('button', { class: 'av' + (a === avatar ? ' on' : ''),
+        onclick: () => { avatar = a; paint(); } }, a));
+    }
+  };
+  paint();
+  const save = async () => {
+    if (!name.value.trim()) { name.focus(); return; }
+    if (pin.value.trim() && !/^\d{4,6}$/.test(pin.value.trim())) {
+      toast('PIN — от 4 до 6 цифр', 'bad'); return;
+    }
+    try {
+      await api.learnerSave({ p_name: name.value.trim(), p_avatar: avatar,
+        p_pin: pin.value.trim() || null });
+      toast('Ученик добавлен');
+      renderLogin();
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  screen(null,
+    el('div', { class: 'hero' }, el('h1', { text: 'Новый ученик' })),
+    card(
+      field('Имя', name),
+      el('div', {}, el('span', { class: 'muted small', text: 'Аватарка' }), picker),
+      field('PIN', pin),
+      el('div', { class: 'muted small', text: 'PIN не обязателен — он только чтобы не заходить друг под друга.' }),
+      el('div', { class: 'row-btns' },
+        el('button', { class: 'btn ghost', onclick: renderLogin }, 'Отмена'),
+        el('button', { class: 'btn primary', onclick: save }, 'Создать'))));
+  setTimeout(() => name.focus(), 50);
 }
 
 // --------------------------------------------------------------------- home

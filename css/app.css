@@ -117,6 +117,9 @@ button { cursor: pointer; background: none; border: none; padding: 0; }
 .learner.add { border-style: dashed; color: var(--muted); }
 .avatar { font-size: 38px; line-height: 1; }
 .lname { font-weight: 600; }
+.avatar-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.av { width: 42px; height: 42px; font-size: 22px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.av.on { border-color: var(--accent); background: #3b3119; }
 
 /* ------------------------------------------------------------------ home */
 .goal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
