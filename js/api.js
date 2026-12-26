@@ -14,11 +14,19 @@ export async function rpc(name, body = {}) {
     },
     body: JSON.stringify(body)
   });
+  const text = await res.text();
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`${name}: ${res.status} ${text}`);
+    // PostgREST puts the real reason in `message`, the rest is noise
+    let detail = text;
+    try { detail = JSON.parse(text).message || text; } catch { /* not JSON */ }
+    throw new Error(`${name}: ${detail || res.status}`);
   }
-  return res.json();
+  // A function returning void answers 204 with an empty body. Parsing that
+  // throws, and in Safari the message ("The string did not match the expected
+  // pattern") says nothing useful, so handle the empty case here.
+  if (!text) return null;
+  try { return JSON.parse(text); }
+  catch { throw new Error(`${name}: сервер вернул не JSON`); }
 }
 
 export const api = {
