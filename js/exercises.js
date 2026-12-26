@@ -29,6 +29,8 @@ export function nextLevel(card, { max = 4, min = 1 } = {}) {
   return Math.min(Math.max(lvl, min), max);
 }
 
+const uniq = (list) => [...new Set(list.filter(Boolean))];
+
 function distractorsFor(card, pool, n = 3) {
   const same = pool.filter((c) => c.id !== card.id && c.set_id === card.set_id);
   const rest = pool.filter((c) => c.id !== card.id && c.set_id !== card.set_id);
@@ -76,9 +78,12 @@ export function buildItem(card, level, pool, opts = {}) {
       objective: true,
       prompt: dir === 'toTarget' ? card.translation : fullTerm(card),
       answer: dir === 'toTarget' ? fullTerm(card) : card.translation,
-      accepted: dir === 'toTarget'
-        ? [fullTerm(card), card.term, ...(card.alt_answers || [])]
-        : [card.translation, ...(card.alt_translations || [])]
+      // When the card carries an article, the bare noun is NOT an accepted
+      // answer: the article is part of what has to be known. Leaving it in the
+      // list made the exact-match check pass and the article never got tested.
+      accepted: uniq(dir === 'toTarget'
+        ? [fullTerm(card), ...(card.article ? [] : [card.term]), ...(card.alt_answers || [])]
+        : [card.translation, ...(card.alt_translations || [])])
     };
   }
 

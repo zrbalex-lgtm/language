@@ -222,25 +222,53 @@ export const SPECIAL_CHARS = {
   en: []
 };
 
-/** Marks up the learner's answer against the expected one, letter by letter. */
-export function diffHtml(given, expected) {
+/**
+ * Character-level correction: what to add (miss) and what to drop (extra) to
+ * turn the learner's answer into the expected one.
+ *
+ * Built on a proper longest-common-subsequence table. A greedy one-character
+ * lookahead loses alignment as soon as the two strings drift apart and starts
+ * interleaving letters from both ("un boulangerie" vs "une boulangerie" came
+ * out as "un_beo_ubloaunlgaenrgeerie"). Answers are short, so the O(n·m) table
+ * costs nothing.
+ */
+export function diffOps(given, expected) {
   const a = normalize(given), b = normalize(expected);
-  const out = [];
-  let i = 0, j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      out.push(['ok', a[i]]); i++; j++;
-    } else if (j < b.length && (i >= a.length || (a[i + 1] === b[j]))) {
-      out.push(['miss', b[j]]); j++;
-      if (i < a.length && a[i + 1] === b[j - 1]) i++;
-    } else if (i < a.length && (j >= b.length || a[i] === b[j + 1])) {
-      out.push(['extra', a[i]]); i++;
-    } else {
-      if (i < a.length) out.push(['extra', a[i++]]);
-      if (j < b.length) out.push(['miss', b[j++]]);
+  const n = a.length, m = b.length;
+  if (n === 0) return m ? [['miss', b]] : [];
+  if (m === 0) return [['extra', a]];
+
+  // lcs[i][j] = length of the longest common subsequence of a[i..] and b[j..]
+  const lcs = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i][j] = a[i] === b[j]
+        ? lcs[i + 1][j + 1] + 1
+        : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
     }
   }
-  return out.map(([k, ch]) =>
-    k === 'ok' ? ch.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))
-               : `<span class="d-${k}">${ch === ' ' ? '␣' : ch}</span>`).join('');
+
+  const ops = [];
+  const push = (kind, ch) => {
+    const last = ops[ops.length - 1];
+    if (last && last[0] === kind) last[1] += ch;   // merge runs
+    else ops.push([kind, ch]);
+  };
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { push('ok', a[i]); i++; j++; }
+    else if (lcs[i + 1][j] >= lcs[i][j + 1]) { push('extra', a[i]); i++; }
+    else { push('miss', b[j]); j++; }
+  }
+  while (i < n) push('extra', a[i++]);
+  while (j < m) push('miss', b[j++]);
+  return ops;
+}
+
+export function diffHtml(given, expected) {
+  return diffOps(given, expected).map(([kind, text]) => {
+    const safe = text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    if (kind === 'ok') return safe;
+    return `<span class="d-${kind}">${safe.replace(/ /g, '␣')}</span>`;
+  }).join('');
 }

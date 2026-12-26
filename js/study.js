@@ -438,16 +438,21 @@ export class Session {
       autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
       placeholder: `Напиши на ${label}`, lang });
     const feedback = el('div', { class: 'feedback hidden' });
-    this.body.append(input, this.charPad(input, lang), feedback);
+    const pad = this.charPad(input, lang);
+    this.body.append(input, pad, feedback);
     setTimeout(() => input.focus(), 30);
 
     let graded = false;
+    const lockInput = () => {
+      input.disabled = true;
+      pad.classList.add('hidden');   // its field is locked; the retry field brings its own
+    };
     const submit = async () => {
       if (graded) return;
       const value = input.value.trim();
       if (!value) { input.focus(); return; }
       graded = true;
-      input.disabled = true;
+      lockInput();
       const res = checkAnswer(value, item.accepted || [item.answer],
         { lang, mode: this.exam ? 'exam' : 'learn' });
       this.showFeedback(feedback, res, value, item);
@@ -480,7 +485,7 @@ export class Session {
       el('div', { class: 'answers two' },
         el('button', { class: 'btn ghost', onclick: async () => {
           if (graded) return;
-          graded = true; input.disabled = true;
+          graded = true; lockInput();
           const res = { result: 'wrong', errorType: 'unknown', expected: item.answer, hint: null };
           this.showFeedback(feedback, res, '', item);
           await this.record(item, 'wrong', { answer: '', errorType: 'unknown' });
@@ -506,7 +511,7 @@ export class Session {
         // a letter-by-letter diff only helps when the answer was close;
         // for a completely different word it is just noise
         box.append(res.result === 'minor'
-          ? el('div', { class: 'fb-diff', html: 'Ты написал: ' + diffHtml(given, res.expected) })
+          ? el('div', { class: 'fb-diff', html: 'Исправление: ' + diffHtml(given, res.expected) })
           : el('div', { class: 'muted small' }, 'Ты написал: ', el('b', { text: given })));
       }
       if (res.hint) box.append(el('div', { class: 'fb-hint', text: res.hint }));
