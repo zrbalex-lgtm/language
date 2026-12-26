@@ -35,11 +35,11 @@ order by 1;
 | `lang2_daily_test_and_submit` | the final test of the day and its grading |
 | `lang2_mistakes_and_dashboard` | problem words, statistics |
 | `lang2_settings_and_ai` | optional Gemini key, cached examples |
+| `lang2_active_course` | `learners.course_id`, `scope_sets()`, course list and switch |
+| `lang2_scope_by_course` | plan, test, dashboard, deck and mistakes scoped to the active course |
 
 ## The old tables are untouched
 
 `language.words` (1731 rows) and `language.progress` (424 rows) are still there and still
 feed `classic.html` through the original `lang_*` functions. The new model holds a copy of
 that data, so progress made in the new app does not flow back into the old page.
-| `lang2_active_course` | `learners.course_id`, `scope_sets()`, course list and switch |
-| `lang2_scope_by_course` | plan, test, dashboard, deck and mistakes scoped to the active course |
