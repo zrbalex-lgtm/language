@@ -48,6 +48,13 @@ h3 { font-size: 17px; margin: 0 0 8px; }
 a { color: var(--accent); }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.head-chips { display: flex; gap: 6px; flex: none; }
+
+.course-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.course-tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 14px; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.course-tile.on { border-color: var(--accent); }
+.ct-title { font-size: 20px; font-weight: 700; }
+.ct-pair { font-size: 14px; }
 
 input, select, textarea, button { font: inherit; color: var(--text); }
 input, select, textarea {

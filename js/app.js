@@ -14,6 +14,8 @@ const nav = $('#nav');
 const S = {
   learner: null,
   learners: [],
+  course: null,           // the course the learner is working in right now
+  courses: [],
   tree: [],
   plan: null,
   session: null,
@@ -28,8 +30,11 @@ function screen(title, ...children) {
   if (title) {
     app.append(el('div', { class: 'page-head' },
       el('h1', { text: title }),
-      S.learner ? el('button', { class: 'chip', onclick: () => renderLogin() },
-        `${S.learner.avatar || '🙂'} ${S.learner.name}`) : null));
+      el('div', { class: 'head-chips' },
+        S.course ? el('button', { class: 'chip', title: 'Сменить курс',
+          onclick: () => renderCourses() }, S.course.title) : null,
+        S.learner ? el('button', { class: 'chip', onclick: () => renderLogin() },
+          `${S.learner.avatar || '🙂'} ${S.learner.name}`) : null)));
   }
   app.append(...children.filter(Boolean));
   return app;
@@ -102,7 +107,48 @@ async function enterAs(l) {
   S.learner = l;
   store.set('learnerId', l.id);
   await initAI();
+  S.courses = await api.courses();
+  S.course = S.courses.find((c) => c.id === l.course_id) || null;
+  // nothing chosen yet: ask which language this learner is working on
+  if (!S.course) return renderCourses({ first: true });
   renderHome();
+}
+
+/** Course picker. Everything outside the library runs inside one course. */
+async function renderCourses({ first = false } = {}) {
+  setNav(null);
+  if (!S.courses.length) S.courses = await api.courses();
+  const grid = el('div', { class: 'course-grid' });
+  for (const c of S.courses) {
+    grid.append(el('button', { class: 'course-tile' + (S.course?.id === c.id ? ' on' : ''),
+      onclick: () => chooseCourse(c) },
+      el('div', { class: 'ct-title', text: c.title }),
+      el('div', { class: 'ct-pair muted' }, `${c.source_label || c.source_lang} → ${c.target_label || c.target_lang}`),
+      el('div', { class: 'ct-count muted small' },
+        `${c.cards} ${pluralRu(Number(c.cards), 'слово', 'слова', 'слов')} · ${c.sets} ${pluralRu(Number(c.sets), 'набор', 'набора', 'наборов')}`)));
+  }
+  screen(null,
+    el('div', { class: 'hero' },
+      el('h1', { text: first ? 'Какой язык учим?' : 'Курс' }),
+      el('p', { class: 'muted', text: first
+        ? `${S.learner.name}, выбери курс — план дня и статистика будут только по нему.`
+        : 'План дня, тест и статистика считаются внутри выбранного курса.' })),
+    grid,
+    el('div', { class: 'centered muted small',
+      text: 'Новый курс появляется сам при импорте словаря с другой парой языков.' }),
+    first ? null : el('button', { class: 'btn ghost wide', onclick: renderHome }, 'Назад'));
+}
+
+async function chooseCourse(c) {
+  try {
+    await api.learnerCourse(S.learner.id, c.id);
+    S.learner.course_id = c.id;
+    S.course = c;
+    // a course switch invalidates a set selection made in the other course
+    S.selectedSets.clear(); saveSel();
+    toast(`Курс: ${c.title}`);
+    renderHome();
+  } catch (e) { toast(e.message, 'bad'); }
 }
 
 function askPin(l) {
@@ -187,9 +233,12 @@ async function renderHome() {
       not_completed: ['⬜ Задание дня ещё не выполнено', '']
     }[d.status] || ['', ''];
 
-    const scope = plan.scope_set_ids?.length
-      ? `${plan.scope_set_ids.length} ${pluralRu(plan.scope_set_ids.length, 'набор', 'набора', 'наборов')}`
-      : 'весь словарь';
+    if (plan.course) S.course = { ...(S.course || {}), ...plan.course };
+    const scope = plan.course
+      ? (plan.custom_scope
+          ? `${plan.course.title}, ${plan.scope_set_ids.length} ${pluralRu(plan.scope_set_ids.length, 'набор', 'набора', 'наборов')}`
+          : `${plan.course.title} — весь курс`)
+      : 'все курсы сразу';
 
     const steps = [
       ['1', 'Повторение', a.due, 'Карточки, у которых подошёл срок', () => startStudy({ mode: 'review' }), a.due > 0],
@@ -212,7 +261,9 @@ async function renderHome() {
           goalCell('Новые', d.new, g.new_per_day),
           goalCell('Повторения', d.reviews, g.min_reviews),
           goalCell('Время', minutes, g.max_minutes, 'мин')),
-        el('div', { class: 'muted small', text: `Цель: ${g.target_accuracy}% письменных ответов · объём: ${scope}` }),
+        el('div', { class: 'muted small' },
+          `Цель: ${g.target_accuracy}% письменных ответов · объём: ${scope}`,
+          plan.course ? el('button', { class: 'mini', onclick: () => renderCourses() }, 'сменить курс') : null),
         plan.exam ? el('div', { class: 'exam-note' },
           `📌 Экзамен ${fmtDate(plan.exam.date)} — осталось ${plan.exam.days_left} ${pluralRu(plan.exam.days_left, 'день', 'дня', 'дней')}, ` +
           `не освоено ${plan.exam.left_to_master} ${pluralRu(plan.exam.left_to_master, 'слово', 'слова', 'слов')}`) : null,
@@ -265,8 +316,10 @@ async function renderLibrary() {
   setNav('library');
   screen('Словари', el('div', { class: 'muted centered', text: 'Загружаю…' }));
   await guard(async () => {
-    const rows = await api.tree(S.learner.id);
-    S.tree = rows;
+    const all = await api.tree(S.learner.id);
+    S.tree = all;
+    // the library follows the active course; other courses are one tap away
+    const rows = S.course ? all.filter((r) => r.course_id === S.course.id) : all;
     const courses = new Map();
     for (const r of rows) {
       if (!courses.has(r.course_id)) courses.set(r.course_id, { ...r, chapters: new Map() });
@@ -299,11 +352,17 @@ async function renderLibrary() {
     }
 
     const n = S.selectedSets.size;
+    const src = S.course?.source_label || 'родной';
+    const tgt = S.course?.target_label || 'изучаемый';
+    const others = S.courses.filter((c) => c.id !== S.course?.id);
     screen('Словари',
       el('div', { class: 'dir-switch' },
-        el('span', { class: 'muted small', text: 'Направление:' }),
-        dirBtn('toTarget', 'Родной → изучаемый'),
-        dirBtn('toSource', 'Изучаемый → родной')),
+        el('span', { class: 'muted small', text: 'Спрашивать:' }),
+        dirBtn('toTarget', `${src} → ${tgt}`),
+        dirBtn('toSource', `${tgt} → ${src}`)),
+      others.length ? el('div', { class: 'dir-switch' },
+        el('span', { class: 'muted small', text: 'Другие курсы:' }),
+        ...others.map((c) => el('button', { class: 'chip', onclick: () => chooseCourse(c) }, c.title))) : null,
       body,
       el('div', { class: 'sticky-bar' + (n ? '' : ' hidden') },
         el('div', { class: 'muted small', text: `${n} ${pluralRu(n, 'набор', 'набора', 'наборов')} выбрано` }),
@@ -578,6 +637,8 @@ function renderMore() {
   setNav('more');
   screen('Ещё',
     card(
+      el('button', { class: 'row-link', onclick: () => renderCourses() },
+        `🌍 Курс${S.course ? ': ' + S.course.title : ''}`),
       el('button', { class: 'row-link', onclick: renderSettings }, '🎯 Цель дня и объём'),
       el('button', { class: 'row-link', onclick: renderImport }, '📥 Импорт словаря'),
       el('button', { class: 'row-link', onclick: renderAISettings }, '🤖 ИИ-проверка'),
@@ -608,7 +669,7 @@ async function renderSettings() {
       num('context_min_correct', 'Из них верно минимум', 0, 20));
 
     const setsBox = el('div', { class: 'sets-pick' });
-    for (const r of tree) {
+    for (const r of (S.course ? tree.filter((x) => x.course_id === S.course.id) : tree)) {
       setsBox.append(el('label', { class: 'pick' },
         el('input', { type: 'checkbox', checked: chosen.has(r.set_id),
           onchange: (e) => { e.target.checked ? chosen.add(r.set_id) : chosen.delete(r.set_id); } }),
@@ -632,7 +693,10 @@ async function renderSettings() {
 
       card(
         el('h3', { text: 'Наборы к экзамену' }),
-        el('div', { class: 'muted small', text: 'Если ничего не отмечено — работает весь словарь.' }),
+        el('div', { class: 'muted small',
+          text: S.course
+            ? `Если ничего не отмечено — работает весь курс «${S.course.title}».`
+            : 'Если ничего не отмечено — работает весь словарь.' }),
         el('div', { class: 'row-btns' },
           el('button', { class: 'mini', onclick: () => { chosen.clear(); renderSettings(); } }, 'снять всё')),
         setsBox),
@@ -916,11 +980,7 @@ async function renderEditor(setInfo, course) {
     S.learners = learners;
     const saved = store.get('learnerId', null);
     const found = learners.find((l) => l.id === saved);
-    if (found && !found.has_pin) {
-      S.learner = found;
-      await initAI();
-      return renderHome();
-    }
+    if (found && !found.has_pin) return enterAs(found);
     renderLogin();
   } catch (e) {
     app.innerHTML = '';
