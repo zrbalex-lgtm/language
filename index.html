@@ -2,87 +2,17 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#14161c">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Deutsch · Karten</title>
-  <link rel="stylesheet" href="style.css">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Слова · тренажёр</title>
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <!-- Login: who is learning -->
-  <section id="login" class="screen">
-    <h1>Deutsch&nbsp;🇩🇪</h1>
-    <p class="muted">Кто учит?</p>
-    <form id="loginForm">
-      <input id="learnerInput" maxlength="40" placeholder="Имя" autocomplete="off" required>
-      <button type="submit" class="primary">Начать</button>
-    </form>
-  </section>
-
-  <!-- Main: settings + card -->
-  <section id="main" class="screen hidden">
-    <header>
-      <button id="switchLearner" class="chip" title="Сменить ученика"></button>
-      <select id="kindSelect" title="Набор карточек">
-        <option value="word">Слова</option>
-        <option value="phrase">Фразы</option>
-        <option value="rektion">Гл.+предлог</option>
-      </select>
-      <select id="topicSelect"></select>
-      <select id="dirSelect">
-        <option value="de">DE → RU</option>
-        <option value="ru">RU → DE</option>
-        <option value="mix">Вперемешку</option>
-      </select>
-      <select id="modeSelect" title="Что показывать">
-        <option value="learn">Учить</option>
-        <option value="all">Все слова</option>
-        <option value="known">Только «Знаю»</option>
-      </select>
-      <select id="newSelect" title="Новых слов за сессию">
-        <option value="10">+10 новых</option>
-        <option value="20">+20 новых</option>
-        <option value="50">+50 новых</option>
-        <option value="100">+100 новых</option>
-        <option value="-1">Все новые</option>
-        <option value="0">Без новых</option>
-      </select>
-    </header>
-
-    <div id="stats" class="muted"></div>
-
-    <div id="cardWrap">
-      <div id="card" class="card">
-        <div class="face front">
-          <div class="label" id="frontLabel"></div>
-          <div class="word" id="frontWord"></div>
-          <div class="hint muted">нажми, чтобы перевернуть</div>
-        </div>
-        <div class="face back">
-          <div class="label" id="backLabel"></div>
-          <div class="word" id="backWord"></div>
-          <div class="extra" id="backExtra"></div>
-        </div>
-      </div>
-      <button id="speakBtn" class="speak" title="Произнести">🔊</button>
-    </div>
-
-    <div id="answerBtns" class="answers">
-      <button id="btnWrong" class="wrong">✗ Не знаю</button>
-      <button id="btnLearn" class="learn">↻ Учу</button>
-      <button id="btnRight" class="right">✓ Знаю</button>
-    </div>
-
-    <div id="done" class="done hidden">
-      <div class="big">🎉</div>
-      <p>Карточки закончились.</p>
-      <button id="btnAgain" class="primary">Ещё порция</button>
-    </div>
-
-    <div id="error" class="error hidden"></div>
-  </section>
-
+  <main id="app" class="app"></main>
+  <nav id="nav" class="nav hidden"></nav>
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
