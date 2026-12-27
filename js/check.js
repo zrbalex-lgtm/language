@@ -33,11 +33,19 @@ export function normalize(s) {
     .normalize('NFC')
     .replace(/[\u2018\u2019\u02BC\u0060\u00B4]/g, "'")   // all apostrophes -> '
     .replace(/[\u2010-\u2015\u2212]/g, '-')              // all dashes -> -
-    .replace(/[\u00A0\u202F\u2009\u200A]/g, ' ')         // exotic spaces -> space
+    .replace(/[\u00A0\u202F\u2009\u200A\u2007\u2008\u205F\u3000]/g, ' ')  // exotic spaces
+    .replace(/[\u200B\u200C\u200D\uFEFF]/g, '')          // zero-width junk
+    // The gap in "ne … pas" is a marker, not text: typing three dots is the
+    // same answer. Both spellings collapse to one internal marker.
+    .replace(/\u2026/g, '...')
+    .replace(/\.{2,}/g, '...')
+    .replace(/\s*\.\.\.\s*/g, ' \u2026 ')
     .replace(/\s*([?!;:»])/g, '$1')                      // French space before punctuation
     .replace(/([«])\s*/g, '$1')
     .replace(/\s+/g, ' ')
-    .replace(/[.]+$/, '')                                // a trailing full stop is not knowledge
+    .trim()
+    .replace(/\s*\u2026$/, '')                           // a trailing gap marker is decoration
+    .replace(/[.]+$/, '')                                // and so is a trailing full stop
     .trim();
 }
 

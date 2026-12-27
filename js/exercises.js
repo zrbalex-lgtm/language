@@ -31,6 +31,11 @@ export function nextLevel(card, { max = 4, min = 1 } = {}) {
 
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 
+/** "ne … pas" written without the gap marker: still the right answer. */
+const gapless = (s) => (s && /[\u2026]|\.\.\./.test(s)
+  ? s.replace(/\s*(\u2026|\.\.\.)\s*/g, ' ').replace(/\s+/g, ' ').trim()
+  : null);
+
 function distractorsFor(card, pool, n = 3) {
   const same = pool.filter((c) => c.id !== card.id && c.set_id === card.set_id);
   const rest = pool.filter((c) => c.id !== card.id && c.set_id !== card.set_id);
@@ -82,7 +87,8 @@ export function buildItem(card, level, pool, opts = {}) {
       // answer: the article is part of what has to be known. Leaving it in the
       // list made the exact-match check pass and the article never got tested.
       accepted: uniq(dir === 'toTarget'
-        ? [fullTerm(card), ...(card.article ? [] : [card.term]), ...(card.alt_answers || [])]
+        ? [fullTerm(card), gapless(fullTerm(card)),
+           ...(card.article ? [] : [card.term]), ...(card.alt_answers || [])]
         : [card.translation, ...(card.alt_translations || [])])
     };
   }
@@ -167,15 +173,22 @@ export function buildSession(cards, { mode = 'learn', dir = 'toTarget', limit = 
     return items;
   }
 
-  // learn: new cards get a look at the word first, then climb the levels
+  // learn: new cards get a look at the word first, then climb the levels.
+  // A matching round every few cards, built ONLY from the words already met
+  // in this session — matching against words that have not been shown yet is
+  // not a memory exercise, it is a guessing game.
+  const MATCH_EVERY = 8;
+  const met = [];
+  let sinceMatch = 0;
   for (const c of picked) {
     if (c.is_new) items.push({ card: c, level: 1, type: 'intro', objective: false, dir, mode });
     items.push(buildItem(c, nextLevel(c), pool, { dir, mode }));
-  }
-  // drop a matching round in every ten cards, for variety
-  if (picked.length >= 5) {
-    const at = Math.min(items.length, 8);
-    items.splice(at, 0, { ...buildMatch(picked, dir), mode });
+    met.push(c);
+    sinceMatch++;
+    if (sinceMatch >= MATCH_EVERY && met.length >= 4) {
+      items.push({ ...buildMatch(met.slice(-MATCH_EVERY), dir), mode });
+      sinceMatch = 0;
+    }
   }
   return items;
 }

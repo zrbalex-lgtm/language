@@ -287,7 +287,7 @@ async function renderHome() {
         el('button', { class: 'btn ghost', onclick: () => startStudy({ mode: 'test' }) }, '📝 Тест'),
         el('button', { class: 'btn ghost', onclick: renderLibrary }, '📚 Выбрать наборы')),
 
-      d.first_result ? attemptsPanel(d) : null
+      d.first_result ? attemptsPanel(d, g) : null
     );
   });
 }
@@ -300,15 +300,27 @@ function goalCell(label, value, target, unit = '') {
     bar(value, target));
 }
 
-function attemptsPanel(d) {
+function attemptsPanel(d, goal) {
   const f = d.first_result;
+  const b = d.best_result || f;
+  const improved = d.attempts > 1 && b.written_pct !== f.written_pct;
+  const row = (r, label) => el('div', { class: 'attempt-row' },
+    el('div', { class: 'attempt-l muted small', text: label }),
+    el('div', { class: 'attempt-v' + (r.written_pct >= goal.target_accuracy ? ' ok' : '') },
+      `${r.written_pct}%`),
+    el('div', { class: 'muted small', text: `новые ${r.new_pct}% · контекст ${r.context_pct}%` }));
+
   return card(
     el('h3', { text: 'Тест дня' }),
-    el('div', { class: 'muted small', text: `Попыток: ${d.attempts}. Первая попытка сохраняется отдельно и не переписывается.` }),
-    el('div', { class: 'result-grid' },
-      el('div', { class: 'stat' }, el('div', { class: 'stat-v', text: `${f.written_pct}%` }), el('div', { class: 'stat-l', text: 'Письменно (1-я)' })),
-      el('div', { class: 'stat' }, el('div', { class: 'stat-v', text: `${f.new_pct}%` }), el('div', { class: 'stat-l', text: 'Новые (1-я)' })),
-      el('div', { class: 'stat' }, el('div', { class: 'stat-v', text: `${f.context_pct}%` }), el('div', { class: 'stat-l', text: 'Контекст (1-я)' }))));
+    el('div', { class: 'muted small',
+      text: `Попыток: ${d.attempts}. Первая сохраняется отдельно и не переписывается, ` +
+            `остальные тоже записываются — зачёт идёт по лучшей.` }),
+    row(f, '1-я попытка'),
+    improved ? row(b, `лучшая (${b.n}-я)`) : null,
+    b.written_pct < goal.target_accuracy
+      ? el('div', { class: 'muted small',
+          text: `До цели не хватает ${goal.target_accuracy - b.written_pct} %.` })
+      : null);
 }
 
 // ------------------------------------------------------------------ library
