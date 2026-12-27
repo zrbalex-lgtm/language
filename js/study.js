@@ -55,6 +55,11 @@ export class Session {
     this.renderHead();
     this.render();
     this.startClock();
+    // open the session so the admin view can show when and for how long
+    if (this.learnerId) {
+      api.sessionStart(this.sessionId, this.learnerId, this.exam ? 'test' : this.mode,
+        this.o.courseId ?? null).catch(() => {});
+    }
     this.keyHandler = (e) => this.onKey(e);
     document.addEventListener('keydown', this.keyHandler);
     return this;
@@ -79,7 +84,7 @@ export class Session {
     if (unsent < 5 || !this.learnerId) return;
     this.sentSeconds = this.seconds;
     try {
-      const r = await api.tick(this.learnerId, unsent);
+      const r = await api.tick(this.learnerId, unsent, this.sessionId);
       if (r?.reached && !this.limitWarned) {
         this.limitWarned = true;
         toast('Дневной лимит времени достигнут. Можно закончить на сегодня.', 'warn');

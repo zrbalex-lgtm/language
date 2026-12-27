@@ -1,0 +1,70 @@
+/* Admin-only styles, on top of css/app.css */
+
+.app { padding-bottom: 32px; }        /* no bottom nav here */
+.page-head h1 { font-size: 24px; }
+
+.hi { color: var(--accent); }
+.ok { color: var(--ok); }
+.bad { color: var(--bad); }
+.nowrap { white-space: nowrap; }
+
+.chart.tall { height: 150px; }
+.chart-col { cursor: pointer; }
+.chart-col:hover .chart-bar { filter: brightness(1.3); }
+
+/* ------------------------------------------------------------- history */
+.table-wrap { overflow-x: auto; margin: 0 -14px; padding: 0 14px; }
+table.hist { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.hist th {
+  text-align: right; font-weight: 500; font-size: 12px; color: var(--muted);
+  padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+table.hist th:first-child, table.hist td:first-child { text-align: left; }
+table.hist td { padding: 8px; text-align: right; border-bottom: 1px solid var(--line); }
+table.hist tbody tr:not(.quiet) { cursor: pointer; }
+table.hist tbody tr:not(.quiet):hover { background: var(--panel-2); }
+table.hist tr.quiet td { color: #4c5160; }
+
+/* -------------------------------------------------------------- sessions */
+.sessions { display: flex; flex-direction: column; gap: 8px; }
+.sess {
+  display: grid; gap: 2px 10px; align-items: center;
+  grid-template-columns: 1fr auto;
+  background: var(--panel-2); border-radius: 10px; padding: 10px 12px;
+}
+.sess-mode { font-weight: 600; }
+.sess-time { grid-column: 1; }
+.sess-nums { grid-column: 1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sess .mini { grid-column: 2; grid-row: 1 / span 3; }
+
+/* ------------------------------------------------------------ new words */
+.word-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow: auto; }
+.wchip { background: var(--panel-2); border-radius: 8px; padding: 4px 9px; font-size: 13px; }
+
+/* ----------------------------------------------------------- answer log */
+.answers-log { display: flex; flex-direction: column; gap: 6px; max-height: 70vh; overflow: auto; }
+.alog {
+  display: flex; gap: 10px; padding: 9px 10px; border-radius: 10px;
+  background: var(--panel-2); border-left: 3px solid transparent;
+}
+.alog.correct { border-left-color: var(--ok); }
+.alog.minor   { border-left-color: var(--mid); }
+.alog.wrong   { border-left-color: var(--bad); }
+.alog-mark { font-weight: 700; width: 16px; flex: none; }
+.alog.correct .alog-mark { color: var(--ok); }
+.alog.minor .alog-mark   { color: var(--mid); }
+.alog.wrong .alog-mark   { color: var(--bad); }
+.alog-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.alog-word { font-size: 15px; }
+.alog code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(255, 255, 255, .06); border-radius: 4px; padding: 1px 5px;
+}
+.alog-meta { font-size: 12px; }
+
+@media (min-width: 720px) {
+  .sess { grid-template-columns: 160px 1fr auto; }
+  .sess-time { grid-column: 2; }
+  .sess-nums { grid-column: 3; }
+  .sess .mini { grid-column: 4; grid-row: 1; }
+}

@@ -53,3 +53,5 @@ granted to `service_role` alone, which also checks the learner exists and
 counts the call against a daily cap (300 per learner per day, in
 `language.ai_usage`). `lang2_ai_config()` tells the page whether the AI is
 available and which model is set, and nothing else.
+| `lang2_sessions` | `language.sessions` (start/end/seconds), backfilled from reviews; tick counts into it |
+| `lang2_admin_reporting` | `lang2_admin_learners` / `_overview` / `_day` / `_answers` |

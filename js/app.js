@@ -76,7 +76,7 @@ async function guard(fn) {
 async function renderLogin() {
   setNav(null);
   S.learner = null;
-  const learners = await api.learners();
+  const learners = (await api.learners()).filter((l) => !l.is_admin);  // Admin lives at admin.html
   S.learners = learners;
   const grid = el('div', { class: 'learner-grid' });
   for (const l of learners) {
@@ -463,7 +463,7 @@ function runSession({ cards, items, mode, exam, onFinish }) {
   const host = el('section', { class: 'study' });
   app.append(host);
   S.session = new Session({
-    cards, items, mode, exam, dir: S.dir, learnerId: S.learner.id,
+    cards, items, mode, exam, dir: S.dir, learnerId: S.learner.id, courseId: S.course?.id ?? null,
     onExit: () => { S.session = null; renderHome(); },
     onFinish: async (stats, seconds) => {
       if (onFinish) return onFinish(stats, seconds, S.session);
@@ -1022,7 +1022,7 @@ async function renderEditor(setInfo, course) {
 // --------------------------------------------------------------------- boot
 (async function boot() {
   try {
-    const learners = await api.learners();
+    const learners = (await api.learners()).filter((l) => !l.is_admin);
     S.learners = learners;
     const saved = store.get('learnerId', null);
     const found = learners.find((l) => l.id === saved);
