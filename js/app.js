@@ -6,7 +6,7 @@ import { el, $, toast, store, shuffle, sample, fullTerm, fmtDuration, fmtDate,
 import { Session } from './study.js';
 import { buildItem, buildSession, buildMatch } from './exercises.js';
 import { parseList, detectSeparator, markInternalDuplicates, readFile, previewTable } from './importer.js';
-import { initAI, aiReady, aiState, makeExample } from './ai.js';
+import { initAI, aiReady, aiState, makeExample, listModels } from './ai.js';
 
 const app = $('#app');
 const nav = $('#nav');
@@ -726,8 +726,20 @@ async function renderSettings() {
 async function renderAISettings() {
   setNav('more');
   const st = aiState();
-  const modelInput = el('input', { class: 'cell', value: st.model || 'gemini-2.0-flash' });
+  const modelInput = el('input', { class: 'cell', value: st.model || '', list: 'ai-models',
+    placeholder: 'например gemini-flash-latest' });
+  const modelList = el('datalist', { id: 'ai-models' });
   const out = el('div');
+
+  // the list of models depends on the key, so ask the server rather than guess
+  const loadModels = async () => {
+    try {
+      const names = await listModels();
+      modelList.innerHTML = '';
+      for (const n of names) modelList.append(el('option', { value: n }));
+      return names;
+    } catch { return []; }
+  };
   screen('ИИ-проверка',
     card(
       el('div', { class: 'status-line ' + (st.enabled ? 'ok' : ''),
@@ -739,15 +751,26 @@ async function renderAISettings() {
         'С ИИ проверяются составленные предложения — употребление слова, грамматика, порядок слов, ' +
         'спряжение, артикли — и генерируются примеры к карточкам. Без него контекстные упражнения ' +
         'работают на самопроверке.' }),
-      el('label', { class: 'field col' }, el('span', { class: 'muted small', text: 'Модель' }), modelInput),
+      el('label', { class: 'field col' }, el('span', { class: 'muted small', text: 'Модель' }),
+        modelInput, modelList,
+        el('span', { class: 'muted small',
+          text: 'Если модель не отвечает, функция сама подберёт рабочую и запомнит её.' })),
       el('div', { class: 'row-btns' },
+        el('button', { class: 'btn ghost', onclick: async (e) => {
+          e.target.disabled = true;
+          const names = await loadModels();
+          e.target.disabled = false;
+          toast(names.length ? `Доступно моделей: ${names.length}` : 'Список получить не удалось',
+            names.length ? 'info' : 'bad');
+          if (names.length && !modelInput.value.trim()) modelInput.value = names[0];
+        } }, 'Список моделей'),
         el('button', { class: 'btn ghost', onclick: async () => {
           try {
             await api.aiSave(null, modelInput.value.trim(), null);
             await initAI(S.learner?.id);
             toast('Сохранено');
           } catch (e) { toast(e.message, 'bad'); }
-        } }, 'Сохранить модель'),
+        } }, 'Сохранить'),
         el('button', { class: 'btn primary', onclick: async () => {
           out.innerHTML = '';
           out.append(el('div', { class: 'muted', text: 'Проверяю…' }));

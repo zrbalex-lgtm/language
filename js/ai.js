@@ -28,7 +28,7 @@ export function setAILearner(id) { learnerId = id; }
 export function aiReady() { return Boolean(config && config.enabled && learnerId); }
 export function aiState()  { return config || { enabled: false }; }
 
-async function ask(action, payload) {
+async function ask(action, payload = {}) {
   if (!aiReady()) throw new Error('ИИ не настроен');
   const res = await fetch(FN_URL, {
     method: 'POST',
@@ -51,6 +51,12 @@ async function ask(action, payload) {
 }
 
 const termOf = (card) => (card.article ? `${card.article} ${card.term}` : card.term);
+
+/** Models this key can actually use for text, best first. */
+export async function listModels() {
+  const r = await ask('models', {});
+  return Array.isArray(r.models) ? r.models : [];
+}
 
 /** One short example sentence for a card, plus its translation. */
 export async function makeExample(card, targetLabel, sourceLabel) {
