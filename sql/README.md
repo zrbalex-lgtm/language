@@ -43,3 +43,13 @@ order by 1;
 `language.words` (1731 rows) and `language.progress` (424 rows) are still there and still
 feed `classic.html` through the original `lang_*` functions. The new model holds a copy of
 that data, so progress made in the new app does not flow back into the old page.
+
+## Gemini key
+
+The key is **not** in the browser. It lives in `shared.api_keys` (row `gemini`,
+shared with the terlipupkin page) and is read only by the `lang-ai` edge
+function, through `public.lang2_ai_begin()` — a SECURITY DEFINER function
+granted to `service_role` alone, which also checks the learner exists and
+counts the call against a daily cap (300 per learner per day, in
+`language.ai_usage`). `lang2_ai_config()` tells the page whether the AI is
+available and which model is set, and nothing else.

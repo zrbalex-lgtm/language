@@ -106,7 +106,7 @@ async function pickLearner(l) {
 async function enterAs(l) {
   S.learner = l;
   store.set('learnerId', l.id);
-  await initAI();
+  await initAI(l.id);          // AI calls are counted per learner
   S.courses = await api.courses();
   S.course = S.courses.find((c) => c.id === l.course_id) || null;
   // nothing chosen yet: ask which language this learner is working on
@@ -726,39 +726,50 @@ async function renderSettings() {
 async function renderAISettings() {
   setNav('more');
   const st = aiState();
-  const keyInput = el('input', { class: 'cell', type: 'password', placeholder: 'Gemini API key',
-    autocomplete: 'off' });
   const modelInput = el('input', { class: 'cell', value: st.model || 'gemini-2.0-flash' });
-  const codeInput = el('input', { class: 'cell', placeholder: 'Домашний код (необязательно)',
-    value: store.get('homeCode', '') || '' });
+  const out = el('div');
   screen('ИИ-проверка',
     card(
-      el('p', { class: 'muted small', text:
-        'Без ключа контекстные упражнения работают на самопроверке. С ключом ИИ проверяет ' +
-        'предложения (грамматика, порядок слов, спряжение, артикли) и может генерировать примеры.' }),
       el('div', { class: 'status-line ' + (st.enabled ? 'ok' : ''),
-        text: st.enabled ? (aiReady() ? '✅ ИИ подключён' : '🔒 Ключ есть, нужен домашний код') : '⬜ ИИ не настроен' }),
-      el('label', { class: 'field col' }, el('span', { text: 'API key' }), keyInput),
-      el('label', { class: 'field col' }, el('span', { text: 'Модель' }), modelInput),
-      el('label', { class: 'field col' }, el('span', { text: 'Домашний код' }), codeInput),
+        text: st.enabled ? '✅ ИИ подключён' : '⬜ Ключ Gemini не найден' }),
+      el('p', { class: 'muted small', text:
+        'Ключ лежит в Supabase (shared.api_keys, строка gemini) и в браузер не передаётся: ' +
+        'запросы идут через серверную функцию lang-ai. Лимит — 300 обращений на ученика в день.' }),
+      el('p', { class: 'muted small', text:
+        'С ИИ проверяются составленные предложения — употребление слова, грамматика, порядок слов, ' +
+        'спряжение, артикли — и генерируются примеры к карточкам. Без него контекстные упражнения ' +
+        'работают на самопроверке.' }),
+      el('label', { class: 'field col' }, el('span', { class: 'muted small', text: 'Модель' }), modelInput),
       el('div', { class: 'row-btns' },
-        el('button', { class: 'btn primary', onclick: async () => {
-          try {
-            if (keyInput.value.trim()) {
-              await api.aiSave(keyInput.value.trim(), modelInput.value.trim(), codeInput.value.trim());
-            }
-            store.set('homeCode', codeInput.value.trim());
-            await initAI();
-            toast('Сохранено');
-            renderAISettings();
-          } catch (e) { toast(e.message, 'bad'); }
-        } }, 'Сохранить'),
         el('button', { class: 'btn ghost', onclick: async () => {
-          store.set('homeCode', codeInput.value.trim());
-          await initAI();
-          toast(aiReady() ? 'ИИ подключён' : 'Ключ недоступен');
-          renderAISettings();
-        } }, 'Проверить код'))));
+          try {
+            await api.aiSave(null, modelInput.value.trim(), null);
+            await initAI(S.learner?.id);
+            toast('Сохранено');
+          } catch (e) { toast(e.message, 'bad'); }
+        } }, 'Сохранить модель'),
+        el('button', { class: 'btn primary', onclick: async () => {
+          out.innerHTML = '';
+          out.append(el('div', { class: 'muted', text: 'Проверяю…' }));
+          try {
+            const r = await makeExample(
+              { term: 'maison', article: 'une', translation: 'ein Haus' },
+              'Français', 'Deutsch');
+            out.innerHTML = '';
+            out.append(el('div', { class: 'feedback ok' },
+              el('div', { class: 'fb-title', text: '✓ Работает' }),
+              el('div', { text: r.example }),
+              el('div', { class: 'muted small', text: r.translation })));
+            await initAI(S.learner?.id);
+            modelInput.value = aiState().model || modelInput.value;
+          } catch (e) {
+            out.innerHTML = '';
+            out.append(el('div', { class: 'feedback bad' },
+              el('div', { class: 'fb-title', text: '✗ Не получилось' }),
+              el('div', { class: 'small', text: e.message })));
+          }
+        } }, 'Проверить связь')),
+      out));
 }
 
 // ------------------------------------------------------------------ import
