@@ -10,6 +10,15 @@
 // the scheduler on the server weighs those two things differently.
 
 import { shuffle, sample, fullTerm } from './util.js';
+import { normalize } from './check.js';
+
+/** Two sides of an exercise count as the same when they read the same.
+ *  The dictionary holds both real duplicates (a word taught in two lessons)
+ *  and synonyms sharing one translation, and either makes a choice or a
+ *  matching round unanswerable. */
+const key = (s) => normalize(s).toLowerCase();
+const promptOf = (c, dir) => (dir === 'toTarget' ? c.translation : fullTerm(c));
+const optionOf = (c, dir) => (dir === 'toTarget' ? fullTerm(c) : c.translation);
 
 export const LEVEL_NAME = {
   1: 'Узнавание',
@@ -36,12 +45,28 @@ const gapless = (s) => (s && /[\u2026]|\.\.\./.test(s)
   ? s.replace(/\s*(\u2026|\.\.\.)\s*/g, ' ').replace(/\s+/g, ' ').trim()
   : null);
 
-function distractorsFor(card, pool, n = 3) {
-  const same = pool.filter((c) => c.id !== card.id && c.set_id === card.set_id);
-  const rest = pool.filter((c) => c.id !== card.id && c.set_id !== card.set_id);
+/** Wrong options for a multiple choice. A card is unusable as a distractor
+ *  when it reads the same as the answer, or when it answers the same prompt —
+ *  "ein Jahr" has both `un an` and `une année`, and offering the other one as
+ *  a "wrong" option would mark a correct answer wrong. */
+function distractorsFor(card, pool, n = 3, dir = 'toTarget') {
+  const answer = key(optionOf(card, dir));
+  const prompt = key(promptOf(card, dir));
+  const usable = (c) => c.id !== card.id
+    && key(optionOf(c, dir)) !== answer
+    && key(promptOf(c, dir)) !== prompt;
+  const same = pool.filter((c) => usable(c) && c.set_id === card.set_id);
+  const rest = pool.filter((c) => usable(c) && c.set_id !== card.set_id);
   const picked = sample(same, n);
   if (picked.length < n) picked.push(...sample(rest, n - picked.length));
-  return picked;
+  // two distractors reading alike would also be confusing
+  const seen = new Set([answer]);
+  return picked.filter((c) => {
+    const k = key(optionOf(c, dir));
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 /**
@@ -55,7 +80,7 @@ export function buildItem(card, level, pool, opts = {}) {
   const base = { card, level, mode, dir };
 
   if (level === 1) {
-    const others = distractorsFor(card, pool, 3);
+    const others = distractorsFor(card, pool, 3, dir);
     const answer = dir === 'toTarget' ? fullTerm(card) : card.translation;
     const prompt = dir === 'toTarget' ? card.translation : fullTerm(card);
     const options = shuffle([
@@ -128,14 +153,28 @@ export function buildItem(card, level, pool, opts = {}) {
   };
 }
 
-/** A matching exercise: five pairs at a time. */
+/**
+ * A matching exercise: up to five pairs at a time.
+ *
+ * No two pairs may read the same on either side. With "eine Bäckerei" twice on
+ * the left and "une boulangerie" twice on the right there is no way to tell
+ * which goes with which, and one of the two correct choices gets marked wrong.
+ * Returns null when fewer than two unambiguous pairs can be formed.
+ */
 export function buildMatch(cards, dir = 'toTarget') {
-  const pairs = sample(cards, Math.min(5, cards.length)).map((c) => ({
-    id: c.id,
-    left: dir === 'toTarget' ? c.translation : fullTerm(c),
-    right: dir === 'toTarget' ? fullTerm(c) : c.translation,
-    card: c
-  }));
+  const seenLeft = new Set();
+  const seenRight = new Set();
+  const pairs = [];
+  for (const c of shuffle(cards)) {
+    const left = promptOf(c, dir);
+    const right = optionOf(c, dir);
+    if (seenLeft.has(key(left)) || seenRight.has(key(right))) continue;
+    seenLeft.add(key(left));
+    seenRight.add(key(right));
+    pairs.push({ id: c.id, left, right, card: c });
+    if (pairs.length === 5) break;
+  }
+  if (pairs.length < 2) return null;
   return {
     type: 'match',
     level: 1,
@@ -186,7 +225,8 @@ export function buildSession(cards, { mode = 'learn', dir = 'toTarget', limit = 
     met.push(c);
     sinceMatch++;
     if (sinceMatch >= MATCH_EVERY && met.length >= 4) {
-      items.push({ ...buildMatch(met.slice(-MATCH_EVERY), dir), mode });
+      const round = buildMatch(met.slice(-MATCH_EVERY), dir);
+      if (round) items.push({ ...round, mode });   // null when the words read alike
       sinceMatch = 0;
     }
   }

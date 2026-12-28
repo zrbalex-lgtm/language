@@ -3,7 +3,7 @@
 
 import { api } from './api.js';
 import { el, $, shuffle, fullTerm, toast, store, pluralRu } from './util.js';
-import { checkAnswer, SPECIAL_CHARS, diffHtml } from './check.js';
+import { checkAnswer, SPECIAL_CHARS, diffHtml, normalize } from './check.js';
 import { buildSession, buildItem, LEVEL_NAME } from './exercises.js';
 import { speak, canSpeak, canListen, listen } from './speech.js';
 import { aiReady, judgeSentence, makeExample } from './ai.js';
@@ -350,7 +350,11 @@ export class Session {
           if (b.disabled || !selected) return;
           const pair = selected;
           const leftBtn = leftCol.querySelector(`[data-id="${pair.id}"]`);
-          if (r.id === pair.id) {
+          // the id is what counts, but an item reading exactly like the right
+          // answer is accepted too: the learner cannot tell two apart
+          const hit = r.id === pair.id
+            || normalize(r.text).toLowerCase() === normalize(pair.right).toLowerCase();
+          if (hit) {
             b.disabled = true; leftBtn.disabled = true;
             b.classList.add('ok'); leftBtn.classList.add('ok'); leftBtn.classList.remove('sel');
             left++;
