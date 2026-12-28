@@ -65,8 +65,10 @@ async function guard(fn) {
 // ----------------------------------------------------------------- the gate
 async function renderGate() {
   const all = await api.adminLearners();
-  S.admin = all.find((l) => l.is_admin);
-  S.learners = all.filter((l) => !l.is_admin);
+  // by slug, not "the first row with the flag": picking by flag once grabbed
+  // a learner who was wrongly marked as admin and tried to rename them
+  S.admin = all.find((l) => l.slug === 'admin') || all.find((l) => l.is_admin);
+  S.learners = all.filter((l) => l.id !== S.admin?.id);
 
   if (!S.admin) {
     return screen('Статистика', null,
@@ -111,7 +113,7 @@ function renderSetPin() {
     if (!/^\d{4,6}$/.test(pin)) return toast('PIN — от 4 до 6 цифр', 'bad');
     if (pin !== b.value.trim()) return toast('PIN не совпадает', 'bad');
     try {
-      await api.learnerSave({ p_id: S.admin.id, p_name: 'Admin', p_pin: pin });
+      await api.learnerSave({ p_id: S.admin.id, p_pin: pin });   // name left alone
       toast('PIN установлен');
       store.set('adminOk', Date.now());
       renderLearners();

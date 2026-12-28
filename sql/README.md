@@ -55,3 +55,4 @@ counts the call against a daily cap (300 per learner per day, in
 available and which model is set, and nothing else.
 | `lang2_sessions` | `language.sessions` (start/end/seconds), backfilled from reviews; tick counts into it |
 | `lang2_admin_reporting` | `lang2_admin_learners` / `_overview` / `_day` / `_answers` |
+| `lang2_fix_admin_flag_and_learner_save` | clears the stray is_admin from migrated learners; learner_save no longer rewrites the slug on update |
