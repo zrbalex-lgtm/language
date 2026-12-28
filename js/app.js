@@ -23,6 +23,102 @@ const S = {
   dir: store.get('dir', 'toTarget')
 };
 
+// ------------------------------------------------------------ lesson scope
+// The scope the learner works in is stored server-side as a list of sets
+// (language.goal_sets), and every query — plan, deck, test, statistics —
+// already respects it. A lesson is simply all the sets of one chapter, so
+// picking lessons here needs no new storage.
+
+/** The lessons of a course, with their sets, in the book's order. */
+function lessonsOf(tree, courseId) {
+  const byChapter = new Map();
+  for (const r of tree) {
+    if (courseId != null && String(r.course_id) !== String(courseId)) continue;
+    const key = String(r.chapter_id);
+    if (!byChapter.has(key)) {
+      byChapter.set(key, { id: r.chapter_id, title: r.chapter_title,
+                           pos: Number(r.chapter_pos), sets: [], total: 0 });
+    }
+    const ch = byChapter.get(key);
+    ch.sets.push(r);
+    ch.total += Number(r.total);
+  }
+  return [...byChapter.values()].sort((a, b) => a.pos - b.pos);
+}
+
+/** 'all' — every set of the lesson is in scope, 'some' — only a part, 'none'. */
+function lessonState(lesson, chosen) {
+  const n = lesson.sets.filter((s) => chosen.has(String(s.set_id))).length;
+  return n === 0 ? 'none' : n === lesson.sets.length ? 'all' : 'some';
+}
+
+async function saveScope(setIds) {
+  const { goal } = await api.goal(S.learner.id);
+  await api.goalSave(S.learner.id, goal, setIds);
+}
+
+/** The sets the learner has actually pinned, straight from the tree. The plan's
+ *  scope_set_ids is no good here: with no filter it lists the whole course. */
+function chosenSets(tree) {
+  return new Set(tree.filter((r) => r.in_goal).map((r) => String(r.set_id)));
+}
+
+/** Quick lesson chips. Tapping one narrows the whole programme to it. */
+function lessonChips(tree, onDone) {
+  const lessons = lessonsOf(tree, S.course?.id);
+  if (lessons.length < 2) return null;          // nothing to choose between
+  const chosen = chosenSets(tree);
+
+  const apply = async (ids) => {
+    await guard(async () => {
+      await saveScope(ids);
+      toast(ids.length ? 'Урок выбран' : 'Работаем по всему курсу');
+      onDone();
+    });
+  };
+
+  const box = el('div', { class: 'lesson-chips' },
+    el('button', {
+      class: 'chip' + (chosen.size ? '' : ' on'),
+      onclick: () => apply([])
+    }, 'Все уроки'));
+
+  for (const ls of lessons) {
+    const st = lessonState(ls, chosen);
+    box.append(el('button', {
+      class: 'chip' + (st === 'all' ? ' on' : st === 'some' ? ' part' : ''),
+      title: st === 'some' ? 'Выбрана только часть наборов урока' : '',
+      onclick: () => {
+        const ids = new Set(chosen);
+        const own = ls.sets.map((s) => String(s.set_id));
+        // a lesson that is already fully in scope is switched off, anything
+        // else (nothing or a part of it) is switched fully on
+        if (st === 'all') own.forEach((id) => ids.delete(id));
+        else own.forEach((id) => ids.add(id));
+        apply([...ids]);
+      }
+    }, `${ls.title}${st === 'some' ? ' ·' : ''}`));
+  }
+  return box;
+}
+
+/** "Leçon 3" or "Leçon 1 + Leçon 3", for the line under the daily goal. */
+function scopeLabel(tree) {
+  const chosen = chosenSets(tree);
+  if (!chosen.size) return null;
+  const lessons = lessonsOf(tree, S.course?.id);
+  const full = lessons.filter((ls) => lessonState(ls, chosen) === 'all');
+  const partial = lessons.filter((ls) => lessonState(ls, chosen) === 'some');
+  if (!partial.length && full.length) return full.map((l) => l.title).join(' + ');
+  const parts = full.map((l) => l.title);
+  for (const ls of partial) {
+    const n = ls.sets.filter((s) => chosen.has(String(s.set_id))).length;
+    parts.push(`${ls.title} (${n} из ${ls.sets.length})`);
+  }
+  return parts.join(' + ')
+    || `${chosen.size} ${pluralRu(chosen.size, 'набор', 'набора', 'наборов')}`;
+}
+
 // ---------------------------------------------------------------- utilities
 function screen(title, ...children) {
   app.innerHTML = '';
@@ -222,8 +318,11 @@ async function renderHome() {
   setNav('today');
   screen('Сегодня', el('div', { class: 'muted centered', text: 'Загружаю…' }));
   await guard(async () => {
-    const plan = await api.dailyPlan(S.learner.id);
+    const [plan, tree] = await Promise.all([
+      api.dailyPlan(S.learner.id), api.tree(S.learner.id)
+    ]);
     S.plan = plan;
+    S.tree = tree;
     const g = plan.goal, d = plan.done, a = plan.available;
     const minutes = Math.floor(d.seconds / 60);
     const statusLabel = {
@@ -234,10 +333,9 @@ async function renderHome() {
     }[d.status] || ['', ''];
 
     if (plan.course) S.course = { ...(S.course || {}), ...plan.course };
+    const lessons = scopeLabel(tree);
     const scope = plan.course
-      ? (plan.custom_scope
-          ? `${plan.course.title}, ${plan.scope_set_ids.length} ${pluralRu(plan.scope_set_ids.length, 'набор', 'набора', 'наборов')}`
-          : `${plan.course.title} — весь курс`)
+      ? (lessons ? `${plan.course.title} · ${lessons}` : `${plan.course.title} — весь курс`)
       : 'все курсы сразу';
 
     const steps = [
@@ -264,6 +362,7 @@ async function renderHome() {
         el('div', { class: 'muted small' },
           `Цель: ${g.target_accuracy}% письменных ответов · объём: ${scope}`,
           plan.course ? el('button', { class: 'mini', onclick: () => renderCourses() }, 'сменить курс') : null),
+        lessonChips(tree, renderHome),
         plan.exam ? el('div', { class: 'exam-note' },
           `📌 Экзамен ${fmtDate(plan.exam.date)} — осталось ${plan.exam.days_left} ${pluralRu(plan.exam.days_left, 'день', 'дня', 'дней')}, ` +
           `не освоено ${plan.exam.left_to_master} ${pluralRu(plan.exam.left_to_master, 'слово', 'слова', 'слов')}`) : null,
@@ -669,7 +768,8 @@ async function renderSettings() {
   screen('Цель дня', el('div', { class: 'muted centered', text: 'Загружаю…' }));
   await guard(async () => {
     const [{ goal, set_ids }, tree] = await Promise.all([api.goal(S.learner.id), api.tree(S.learner.id)]);
-    const chosen = new Set(set_ids || []);
+    const chosen = new Set((set_ids || []).map(String));
+    const open = new Set();                 // lessons expanded to their sets
     const num = (key, label, min, max, suffix = '') => {
       const inp = el('input', { class: 'num', type: 'number', min, max, value: goal[key] ?? 0,
         oninput: (e) => { goal[key] = Number(e.target.value); } });
@@ -680,14 +780,46 @@ async function renderSettings() {
       num('context_count', 'Контекстных упражнений', 0, 20),
       num('context_min_correct', 'Из них верно минимум', 0, 20));
 
+    // Grouped by lesson: one tick takes a whole lesson, the sets underneath are
+    // there for a narrower choice.
     const setsBox = el('div', { class: 'sets-pick' });
-    for (const r of (S.course ? tree.filter((x) => x.course_id === S.course.id) : tree)) {
-      setsBox.append(el('label', { class: 'pick' },
-        el('input', { type: 'checkbox', checked: chosen.has(r.set_id),
-          onchange: (e) => { e.target.checked ? chosen.add(r.set_id) : chosen.delete(r.set_id); } }),
-        el('span', {}, `${r.chapter_title} · ${r.set_title}`),
-        el('span', { class: 'muted small', text: ` ${r.total}` })));
-    }
+    const renderSets = () => {
+      setsBox.innerHTML = '';
+      for (const ls of lessonsOf(tree, S.course?.id)) {
+        const st = lessonState(ls, chosen);
+        const key = String(ls.id);
+        const list = el('div', { class: 'lesson-sets' + (open.has(key) ? '' : ' hidden') });
+        for (const r of ls.sets) {
+          list.append(el('label', { class: 'pick' },
+            el('input', { type: 'checkbox', checked: chosen.has(String(r.set_id)),
+              onchange: (e) => {
+                if (e.target.checked) chosen.add(String(r.set_id));
+                else chosen.delete(String(r.set_id));
+                renderSets();
+              } }),
+            el('span', {}, r.set_title),
+            el('span', { class: 'muted small', text: ` ${r.total}` })));
+        }
+        const lessonCb = el('input', { type: 'checkbox', checked: st === 'all',
+          onchange: (e) => {
+            const own = ls.sets.map((x) => String(x.set_id));
+            if (e.target.checked) own.forEach((i) => chosen.add(i));
+            else own.forEach((i) => chosen.delete(i));
+            renderSets();
+          } });
+        lessonCb.indeterminate = st === 'some';   // only settable on the node
+        setsBox.append(el('div', { class: 'lesson-pick' },
+          el('div', { class: 'lesson-head' },
+            el('label', { class: 'pick lesson' }, lessonCb, el('b', {}, ls.title),
+              el('span', { class: 'muted small',
+                text: ` ${ls.total} ${pluralRu(ls.total, 'слово', 'слова', 'слов')}` })),
+            el('button', { class: 'mini',
+              onclick: () => { open.has(key) ? open.delete(key) : open.add(key); renderSets(); } },
+              open.has(key) ? 'свернуть' : `наборы (${ls.sets.length})`)),
+          list));
+      }
+    };
+    renderSets();
 
     screen('Цель дня',
       card(
@@ -704,10 +836,10 @@ async function renderSettings() {
             oninput: (e) => { goal.exam_date = e.target.value || null; } }))),
 
       card(
-        el('h3', { text: 'Наборы к экзамену' }),
+        el('h3', { text: 'Уроки к экзамену' }),
         el('div', { class: 'muted small',
           text: S.course
-            ? `Если ничего не отмечено — работает весь курс «${S.course.title}».`
+            ? `Отметь урок — и план, тест и статистика будут только по нему. Если ничего не отмечено, работает весь курс «${S.course.title}».`
             : 'Если ничего не отмечено — работает весь словарь.' }),
         el('div', { class: 'row-btns' },
           el('button', { class: 'mini', onclick: () => { chosen.clear(); renderSettings(); } }, 'снять всё')),
@@ -715,7 +847,7 @@ async function renderSettings() {
 
       el('button', { class: 'btn primary wide', onclick: async () => {
         try {
-          await api.goalSave(S.learner.id, goal, [...chosen]);
+          await api.goalSave(S.learner.id, goal, [...chosen].map(Number));
           toast('Сохранено');
           renderHome();
         } catch (e) { toast(e.message, 'bad'); }

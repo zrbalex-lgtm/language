@@ -293,6 +293,15 @@ table.preview tr.removed { opacity: .3; text-decoration: line-through; }
 .pick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .sets-pick { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; }
 
+/* lesson filter */
+.lesson-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* a lesson only partly in scope: outlined, not filled */
+.lesson-chips .chip.part { border-color: var(--accent); color: var(--accent); }
+.lesson-pick { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.lesson-pick:last-child { border-bottom: 0; }
+.lesson-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lesson-sets { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 2px 22px; }
+
 /* ---------------------------------------------------------------- editor */
 .editor { display: flex; flex-direction: column; gap: 10px; }
 .ed-row { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
