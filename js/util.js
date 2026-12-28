@@ -77,10 +77,21 @@ export const ERROR_LABEL = {
   gender: 'Род',
   spelling: 'Правописание',
   accent: 'Акценты',
+  apostrophe: 'Апостроф',
   preposition: 'Предлог',
   conjugation: 'Спряжение',
   usage: 'Употребление в предложении'
 };
+
+/** What an answer is worth. A near miss earns half a point: it is not a clean
+ *  answer, but it is not the same as not knowing the word either. */
+export const SCORE = { correct: 1, minor: 0.5, wrong: 0, skip: 0 };
+export const scoreOf = (result) => SCORE[result] ?? 0;
+
+/** 27.5 -> "27,5", 27 -> "27" */
+export const fmtPoints = (n) => (Number.isInteger(n)
+  ? String(n)
+  : (Math.round(n * 10) / 10).toFixed(1).replace('.', ','));
 
 export function toast(msg, kind = 'info') {
   let box = $('#toasts');

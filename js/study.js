@@ -2,7 +2,7 @@
 // reports it to the scheduler and keeps the session statistics.
 
 import { api } from './api.js';
-import { el, $, shuffle, fullTerm, toast, store, pluralRu } from './util.js';
+import { el, $, shuffle, fullTerm, toast, store, pluralRu, scoreOf, fmtPoints } from './util.js';
 import { checkAnswer, SPECIAL_CHARS, diffHtml, normalize } from './check.js';
 import { buildSession, buildItem, LEVEL_NAME } from './exercises.js';
 import { speak, canSpeak, canListen, listen } from './speech.js';
@@ -33,7 +33,8 @@ export class Session {
     this.idx = 0;
     this.answeredCards = new Set();
     this.stats = {
-      total: 0, correct: 0, minor: 0, wrong: 0,
+      // correct/minor/wrong count answers; points sums what they are worth
+      total: 0, points: 0, correct: 0, minor: 0, wrong: 0,
       written_total: 0, written_correct: 0,
       new_total: 0, new_correct: 0,
       context_total: 0, context_correct: 0,
@@ -147,7 +148,9 @@ export class Session {
     const level = item.level || 1;
     const isObjective = objective === null ? Boolean(item.objective) : objective;
 
+    const points = scoreOf(result);
     this.stats.total++;
+    this.stats.points += points;
     if (result === 'correct') this.stats.correct++;
     else if (result === 'minor') this.stats.minor++;
     else if (result === 'wrong') this.stats.wrong++;
@@ -159,15 +162,15 @@ export class Session {
     // Only objective written work counts towards the daily accuracy figures.
     if (level === 3 && isObjective) {
       this.stats.written_total++;
-      if (result === 'correct') this.stats.written_correct++;
+      this.stats.written_correct += points;
       if (card?.is_new || card?.is_new_today) {
         this.stats.new_total++;
-        if (result === 'correct') this.stats.new_correct++;
+        this.stats.new_correct += points;
       }
     }
     if (level === 4) {
       this.stats.context_total++;
-      if (result === 'correct') this.stats.context_correct++;
+      this.stats.context_correct += points;
     }
 
     this.renderHead();
@@ -522,7 +525,7 @@ export class Session {
     box.className = 'feedback ' + (res.result === 'correct' ? 'ok' : res.result === 'minor' ? 'mid' : 'bad');
     box.innerHTML = '';
     const title = res.result === 'correct' ? '✓ Верно'
-      : res.result === 'minor' ? '≈ Почти' : '✗ Неверно';
+      : res.result === 'minor' ? '≈ Почти — ½ балла' : '✗ Неверно';
     box.append(el('div', { class: 'fb-title', text: title }));
     if (res.result !== 'correct') {
       box.append(el('div', { class: 'fb-expected' },
@@ -536,7 +539,10 @@ export class Session {
       }
       if (res.hint) box.append(el('div', { class: 'fb-hint', text: res.hint }));
       if (this.exam && res.errorType) {
-        box.append(el('div', { class: 'muted small', text: 'Ошибка засчитана: первая попытка в тесте решающая.' }));
+        box.append(el('div', { class: 'muted small',
+          text: res.result === 'minor'
+            ? 'Засчитано полбалла: первая попытка в тесте решающая.'
+            : 'Ошибка засчитана: первая попытка в тесте решающая.' }));
       }
     }
     const c = item.card;
@@ -586,7 +592,8 @@ export class Session {
       feedback.className = 'feedback ' + (result === 'correct' ? 'ok' : result === 'minor' ? 'mid' : 'bad');
       feedback.innerHTML = '';
       feedback.append(el('div', { class: 'fb-title',
-        text: result === 'correct' ? '✓ Хорошо' : result === 'minor' ? '≈ Нужно поправить' : '✗ Не засчитано' }));
+        text: result === 'correct' ? '✓ Хорошо'
+          : result === 'minor' ? '≈ Нужно поправить — ½ балла' : '✗ Не засчитано' }));
       if (hint) feedback.append(el('div', { class: 'fb-hint', text: hint }));
       if (corrected) feedback.append(el('div', { class: 'fb-expected' },
         el('span', { class: 'muted', text: 'Исправленный вариант: ' }), el('b', { text: corrected })));
@@ -648,7 +655,7 @@ export class Session {
   finish() {
     this.destroy();
     const s = this.stats;
-    const acc = s.total ? Math.round((s.correct / s.total) * 100) : 0;
+    const acc = s.total ? Math.round((s.points / s.total) * 100) : 0;
     this.body.innerHTML = '';
     this.foot.innerHTML = '';
     this.body.append(
@@ -657,11 +664,12 @@ export class Session {
         el('h2', { text: 'Готово' }),
         el('div', { class: 'result-grid' },
           stat('Ответов', s.total),
-          stat('Верно', `${s.correct} (${acc}%)`),
-          stat('Почти', s.minor),
+          stat('Баллы', `${fmtPoints(s.points)} из ${s.total} (${acc}%)`),
+          stat('Верно', s.correct),
+          s.minor ? stat('Почти (½ балла)', s.minor) : null,
           stat('Ошибок', s.wrong),
-          s.written_total ? stat('Письменно верно',
-            `${s.written_correct}/${s.written_total}`) : null),
+          s.written_total ? stat('Письменно',
+            `${fmtPoints(s.written_correct)}/${s.written_total}`) : null),
         el('div', { class: 'muted', text: `Время: ${Math.floor(this.seconds / 60)} ${pluralRu(Math.floor(this.seconds / 60), 'минута', 'минуты', 'минут')}` }))
     );
     this.o.onFinish?.(this.stats, this.seconds);

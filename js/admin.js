@@ -163,8 +163,9 @@ async function renderOverview() {
       words: t.words + Number(r.words),
       newWords: t.newWords + Number(r.new_words),
       seconds: t.seconds + Number(r.seconds),
-      correct: t.correct + Number(r.correct)
-    }), { answers: 0, words: 0, newWords: 0, seconds: 0, correct: 0 });
+      // score counts a near miss as half an answer; older rows have no score
+      score: t.score + Number(r.score ?? r.correct)
+    }), { answers: 0, words: 0, newWords: 0, seconds: 0, score: 0 });
 
     const maxAnswers = Math.max(1, ...rows.map((r) => Number(r.answers)));
     const chart = el('div', { class: 'chart tall' });
@@ -233,7 +234,7 @@ async function renderOverview() {
           stat(totals.newWords, 'новых слов'),
           stat(totals.answers, 'ответов'),
           stat(fmtDuration(totals.seconds), 'всего времени'),
-          stat(totals.answers ? Math.round(100 * totals.correct / totals.answers) + '%' : '—', 'точность')),
+          stat(totals.answers ? Math.round(100 * totals.score / totals.answers) + '%' : '—', 'точность')),
         chart,
         el('div', { class: 'row-btns' },
           ...[7, 30, 90].map((d) => el('button',
@@ -270,7 +271,7 @@ async function openDay(day) {
         el('div', { class: 'sess-time muted small',
           text: `${fmtTime(s.started_at)}–${s.ended_at ? fmtTime(s.ended_at) : '…'} · ${mins(s.seconds)}` }),
         el('div', { class: 'sess-nums small' },
-          `${s.answers} отв. · ✓ ${s.correct} · ✗ ${s.wrong}`,
+          `${s.answers} отв. · ✓ ${s.correct}` + (s.minor ? ` · ≈ ${s.minor}` : '') + ` · ✗ ${s.wrong}`,
           Number(s.new_words) ? el('span', { class: 'pill', text: `${s.new_words} новых` }) : null),
         el('button', { class: 'mini', onclick: () => showAnswers(day, s.id) }, 'ответы')));
     }
@@ -294,8 +295,8 @@ async function openDay(day) {
           stat(t.new_words || 0, 'из них новых', 'hi'),
           stat(t.answers || 0, 'ответов'),
           stat(mins(d.log?.seconds), 'в программе'),
-          stat(t.answers ? Math.round(100 * t.correct / t.answers) + '%' : '—', 'точность'),
-          stat(t.written ? Math.round(100 * t.written_correct / t.written) + '%' : '—', 'письменно')),
+          stat(t.answers ? Math.round(100 * (t.score ?? t.correct) / t.answers) + '%' : '—', 'точность'),
+          stat(t.written ? Math.round(100 * (t.written_score ?? t.written_correct) / t.written) + '%' : '—', 'письменно')),
         t.first_answer ? el('div', { class: 'muted small',
           text: `Занимался с ${fmtTime(t.first_answer)} до ${fmtTime(t.last_answer)}` }) : null,
         d.log ? el('div', { class: 'muted small',

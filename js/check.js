@@ -9,6 +9,9 @@
 //           knowing the language are forgiven: stray spaces, the flavour of
 //           apostrophe or dash, Unicode composition, and capitalisation where
 //           it carries no grammar.
+//
+// A result of `minor` is worth half a point (see SCORE in util.js). In an exam
+// the only way to earn one is a misplaced or missing apostrophe.
 
 const ARTICLES = {
   fr: ['le', 'la', 'les', "l'", 'un', 'une', 'des', 'du', 'de la', "de l'"],
@@ -114,6 +117,19 @@ export function checkAnswer(given, expected, opts = {}) {
         ? { result: strict ? 'wrong' : 'minor', errorType: 'spelling', expected: best,
             hint: 'В немецком существительные пишутся с большой буквы.' }
         : { result: 'correct', errorType: null, expected: best, hint: null };
+    }
+  }
+
+  // 1b. the letters are right and only the apostrophe is off — missing
+  //     ("lecole"), written as a space ("l ecole"), or in the wrong place.
+  //     Worth half a point even in an exam: the word itself is known.
+  //     Checked before the branches below so it is not reported as a typo.
+  const apoKey = (s) => s.replace(/'/g, '').replace(/\s+/g, '');
+  for (const v of variants) {
+    if (!v.includes("'") && !g.includes("'")) continue;   // no apostrophe in play
+    if (apoKey(caseKey(g, lang)) === apoKey(caseKey(v, lang))) {
+      return { result: 'minor', errorType: 'apostrophe', expected: best,
+               hint: `Дело только в апострофе: правильно «${v}».` };
     }
   }
 
