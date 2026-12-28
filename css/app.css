@@ -202,6 +202,7 @@ details.course > summary::-webkit-details-marker { display: none; }
 .word { font-size: clamp(24px, 6.5vw, 36px); font-weight: 700; line-height: 1.15; word-break: break-word; }
 .word.big { font-size: clamp(26px, 7.5vw, 40px); }
 .word-sub { font-size: 18px; color: var(--muted); }
+.ipa { font-size: 15px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .example { font-size: 15px; font-style: italic; }
 .example.small { font-size: 13px; }
 .hint { font-size: 13px; }

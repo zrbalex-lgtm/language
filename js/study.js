@@ -226,6 +226,14 @@ export class Session {
       item.requeued ? el('span', { class: 'tag warn', text: 'повтор' }) : null);
   }
 
+  /** IPA from the textbook. Only ever shown with the answer, never with the
+   *  prompt, where it would give the spelling away. */
+  ipa(card) {
+    return card?.transcription
+      ? el('div', { class: 'ipa', text: `[${card.transcription}]` })
+      : null;
+  }
+
   speakBtn(text, lang) {
     if (!canSpeak()) return null;
     return el('button', { class: 'icon-btn speak', title: 'Произнести',
@@ -240,6 +248,7 @@ export class Session {
       el('div', { class: 'card-face intro' },
         el('div', { class: 'label', text: 'Новое слово' }),
         el('div', { class: 'word big' }, fullTerm(c), this.speakBtn(fullTerm(c), c.target_lang)),
+        this.ipa(c),
         el('div', { class: 'word-sub', text: c.translation }),
         c.plural ? el('div', { class: 'muted small', text: 'мн. ч.: ' + c.plural }) : null,
         c.example ? el('div', { class: 'example', text: c.example }) : null,
@@ -262,6 +271,7 @@ export class Session {
         el('div', { class: 'label', text: flipped ? 'Ответ' : 'Вопрос' }),
         el('div', { class: 'word big' }, flipped ? back : front,
           flipped ? this.speakBtn(back, c.target_lang) : null),
+        flipped ? this.ipa(c) : null,
         flipped && c.plural ? el('div', { class: 'muted small', text: 'мн. ч.: ' + c.plural }) : null,
         flipped && c.example ? el('div', { class: 'example', text: c.example }) : null,
         !flipped ? el('div', { class: 'hint muted', text: 'нажми, чтобы перевернуть' }) : null);
@@ -397,7 +407,8 @@ export class Session {
       reveal.innerHTML = '';
       reveal.append(
         el('div', { class: 'label', text: 'Правильный ответ' }),
-        el('div', { class: 'word big' }, item.answer, this.speakBtn(item.answer, c.target_lang)));
+        el('div', { class: 'word big' }, item.answer, this.speakBtn(item.answer, c.target_lang)),
+        item.dir === 'toTarget' ? this.ipa(c) : null);
       this.foot.innerHTML = '';
       this.foot.append(el('div', { class: 'answers two' },
         el('button', { class: 'btn bad', onclick: () => grade('wrong') }, 'Не вспомнил'),
@@ -525,6 +536,7 @@ export class Session {
       }
     }
     const c = item.card;
+    if (item.dir === 'toTarget' && c?.transcription) box.append(this.ipa(c));
     if (c?.plural) box.append(el('div', { class: 'muted small', text: 'мн. ч.: ' + c.plural }));
     if (c?.example && item.type !== 'cloze') {
       box.append(el('div', { class: 'example small', text: c.example }));
