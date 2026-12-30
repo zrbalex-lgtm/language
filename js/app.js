@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { el, $, toast, store, shuffle, sample, fullTerm, fmtDuration, fmtDate,
          pluralRu, STATUS_LABEL, ERROR_LABEL } from './util.js';
 import { Session } from './study.js';
-import { buildItem, buildSession, buildMatch } from './exercises.js';
+import { buildItem, buildSession, buildMatch, buildCustom, EXERCISE } from './exercises.js';
 import { parseList, detectSeparator, markInternalDuplicates, readFile, previewTable } from './importer.js';
 import { initAI, aiReady, aiState, makeExample, listModels } from './ai.js';
 
@@ -385,6 +385,7 @@ async function renderHome() {
         el('button', { class: 'btn ghost', onclick: () => startStudy({ mode: 'write' }) }, '✍️ Письменно'),
         el('button', { class: 'btn ghost', onclick: () => startStudy({ mode: 'test' }) }, '📝 Тест'),
         el('button', { class: 'btn ghost', onclick: renderLibrary }, '📚 Выбрать наборы')),
+      el('button', { class: 'btn ghost wide', onclick: renderCustom }, '⚙️ Своя тренировка'),
 
       d.first_result ? attemptsPanel(d, g) : null
     );
@@ -554,6 +555,97 @@ async function startStudy({ mode, sets = null, newLimit = null, limit = 40 }) {
     });
     runSession({ cards: pool, items, mode, exam: mode === 'test' });
   });
+}
+
+// ------------------------------------------------------- custom training
+// Which words to drill. Each filter runs over the whole deck in scope, so the
+// screen can show how many words it would give before anything starts.
+const WORD_SETS = [
+  ['new_today', 'Начатые сегодня', (c) => c.is_new_today],
+  ['due',       'Пора повторить',  (c) => c.is_due],
+  ['seen',      'Все изученные',   (c) => !c.is_new],
+  ['known',     'Освоенные',       (c) => c.status === 'consolidating' || c.status === 'mastered'],
+  ['shaky',     'С ошибками',      (c) => c.status === 'problematic' || c.wrong_cnt > 0],
+  ['untouched', 'Ещё не начатые',  (c) => c.is_new],
+  ['all',       'Все слова',       () => true]
+];
+
+const COUNTS = [10, 20, 30, 50, 0];      // 0 — however many there are
+
+async function renderCustom() {
+  setNav('today');
+  screen('Своя тренировка', el('div', { class: 'muted centered', text: 'Смотрю, что есть…' }));
+  await guard(async () => {
+    const deck = await api.deck({
+      p_learner_id: S.learner.id,
+      p_set_ids: S.plan?.scope_set_ids?.length ? S.plan.scope_set_ids : null,
+      p_mode: 'all', p_limit: 2000, p_new_limit: -1
+    });
+    // the deck only learned is_new_today in a later migration
+    const knowsToday = deck.some((c) => c.is_new_today !== undefined);
+    const o = S.custom || (S.custom = { words: 'due', kinds: ['write'], count: 20 });
+    if (!knowsToday && o.words === 'new_today') o.words = 'due';
+
+    const poolFor = (keyName) => deck.filter(WORD_SETS.find((w) => w[0] === keyName)[2]);
+    const draw = () => render();
+
+    const render = () => {
+      const pool = poolFor(o.words);
+      const take = o.count === 0 ? pool.length : Math.min(o.count, pool.length);
+      const kindsOk = o.kinds.length > 0;
+      // matching needs at least two words it can tell apart
+      const enough = take >= (o.kinds.length === 1 && o.kinds[0] === 'match' ? 2 : 1);
+
+      screen('Своя тренировка',
+        card(el('h3', { text: 'Какие слова' }),
+          el('div', { class: 'lesson-chips' }, ...WORD_SETS.map(([k, label, fn]) => {
+            const n = deck.filter(fn).length;
+            const off = (k === 'new_today' && !knowsToday) || n === 0;
+            return el('button', {
+              class: 'chip' + (o.words === k ? ' on' : '') + (off ? ' off' : ''),
+              disabled: off || null,
+              onclick: () => { o.words = k; draw(); }
+            }, `${label} · ${n}`);
+          }))),
+
+        card(el('h3', { text: 'Какие упражнения' }),
+          el('div', { class: 'lesson-chips' }, ...Object.entries(EXERCISE).map(([k, x]) =>
+            el('button', {
+              class: 'chip' + (o.kinds.includes(k) ? ' on' : ''),
+              onclick: () => {
+                o.kinds = o.kinds.includes(k) ? o.kinds.filter((v) => v !== k) : [...o.kinds, k];
+                draw();
+              }
+            }, x.label))),
+          el('p', { class: 'muted small', text: o.kinds.length > 1
+            ? 'Упражнения будут чередоваться.'
+            : 'Отметь хотя бы одно; можно несколько — тогда они чередуются.' })),
+
+        card(el('h3', { text: 'Сколько слов' }),
+          el('div', { class: 'lesson-chips' }, ...COUNTS.map((n) =>
+            el('button', {
+              class: 'chip' + (o.count === n ? ' on' : ''),
+              onclick: () => { o.count = n; draw(); }
+            }, n === 0 ? 'сколько есть' : String(n)))),
+          el('p', { class: 'muted small', text: 'Счёт идёт по словам: одно слово — один вопрос, '
+            + 'а в парах пятёрка слов складывается в один раунд.' })),
+
+        el('button', {
+          class: 'btn primary wide', disabled: (!kindsOk || !enough) || null,
+          onclick: () => startCustom({ cards: shuffle(pool).slice(0, take), kinds: o.kinds })
+        }, !kindsOk ? 'Выбери упражнение'
+           : !enough ? 'Таких слов сейчас нет'
+           : `Начать · ${take} ${pluralRu(take, 'слово', 'слова', 'слов')}`),
+        el('button', { class: 'btn ghost wide', onclick: renderHome }, 'Назад'));
+    };
+    render();
+  });
+}
+
+async function startCustom({ cards, kinds }) {
+  const items = buildCustom(cards, { dir: S.dir, limit: cards.length, kinds });
+  if (!items.length) return toast('Из этих слов не получилось собрать упражнения');
+  runSession({ cards, items, mode: 'custom', exam: false });
 }
 
 function runSession({ cards, items, mode, exam, onFinish }) {

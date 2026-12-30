@@ -185,6 +185,60 @@ export function buildMatch(cards, dir = 'toTarget') {
   };
 }
 
+/** Exercise kinds the learner can pick in a custom session. */
+export const EXERCISE = {
+  choice:  { level: 1, label: 'Выбор из вариантов' },
+  recall:  { level: 2, label: 'Вспомнить и проверить себя' },
+  write:   { level: 3, label: 'Написать перевод' },
+  context: { level: 4, label: 'Слово в предложении' },
+  match:   { level: 1, label: 'Соединить пары' }
+};
+
+/**
+ * A session the learner put together: these words, these exercises.
+ *
+ * `limit` counts WORDS, not questions, so the number means the same whichever
+ * exercises are picked. Matching works on five words at a time, so with
+ * matching among the kinds every n-th word is held back for a pair round
+ * instead of being asked on its own.
+ */
+export function buildCustom(cards, { dir = 'toTarget', limit = 20, kinds = ['write'] } = {}) {
+  const pool = cards;
+  const picked = cards.slice(0, limit);
+  const solo = kinds.filter((k) => k !== 'match' && EXERCISE[k]);
+  const pairs = kinds.includes('match');
+  if (!solo.length && !pairs) return [];
+  const items = [];
+  let queue = [];
+  const flush = (min) => {
+    if (queue.length < min) return;
+    const round = buildMatch(queue, dir);
+    if (!round) return;              // the words read alike — try again later
+    items.push({ ...round, mode: 'custom' });
+    const used = new Set(round.pairs.map((p) => p.id));
+    queue = queue.filter((c) => !used.has(c.id));
+  };
+
+  picked.forEach((c, i) => {
+    // every (solo.length + 1)-th word goes to the pair round, so the kinds
+    // take turns evenly; with matching alone, every word does
+    if (pairs && (!solo.length || i % (solo.length + 1) === solo.length)) {
+      queue.push(c);
+      flush(5);
+    } else {
+      items.push(buildItem(c, EXERCISE[solo[i % solo.length]].level, pool, { dir, mode: 'custom' }));
+    }
+  });
+  flush(2);                 // a shorter last round is better than dropping it
+  // whatever could not go into a round still gets asked, so the number of
+  // words the learner chose is the number actually practised
+  queue.forEach((c, i) => {
+    if (!solo.length) return;        // matching only: there is nothing else to ask
+    items.push(buildItem(c, EXERCISE[solo[i % solo.length]].level, pool, { dir, mode: 'custom' }));
+  });
+  return items;
+}
+
 /**
  * Lay out a whole session.
  * modes:

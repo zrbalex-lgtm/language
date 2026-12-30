@@ -293,8 +293,9 @@ table.preview tr.removed { opacity: .3; text-decoration: line-through; }
 .pick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .sets-pick { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; }
 
-/* lesson filter */
+/* lesson filter, and the pickers of the custom trainer */
 .lesson-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lesson-chips .chip.off, .lesson-chips .chip[disabled] { opacity: .4; }
 /* a lesson only partly in scope: outlined, not filled */
 .lesson-chips .chip.part { border-color: var(--accent); color: var(--accent); }
 .lesson-pick { border-bottom: 1px solid var(--line); padding: 6px 0; }
