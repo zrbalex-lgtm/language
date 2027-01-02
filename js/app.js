@@ -341,7 +341,7 @@ async function renderHome() {
     const steps = [
       ['1', 'Повторение', a.due, 'Карточки, у которых подошёл срок', () => startStudy({ mode: 'review' }), a.due > 0],
       ['2', 'Новые слова', Math.max(0, Math.min(g.new_per_day - d.new, a.new)), 'Знакомство и первые упражнения',
-        () => startStudy({ mode: 'learn', newLimit: Math.max(1, g.new_per_day - d.new) }), a.new > 0],
+        () => startStudy({ mode: 'new', newLimit: Math.max(1, g.new_per_day - d.new) }), a.new > 0],
       ['3', 'Работа над ошибками', a.problematic, 'Слова, в которых регулярно ошибаешься',
         () => startStudy({ mode: 'mistakes' }), a.problematic > 0],
       ['4', 'Письменный тест дня', null, 'Объективная проверка — решает, выполнено ли задание',
@@ -529,15 +529,19 @@ async function startStudy({ mode, sets = null, newLimit = null, limit = 40 }) {
     if (mode === 'mistakes') {
       cards = await api.mistakes(S.learner.id, null, limit);
     } else {
+      // 'new' asks the deck for new cards only. 'learn' mixes in everything
+      // that is due, which is right for studying a set but wrong for the
+      // "Новые слова" step of the daily plan — step 1 already does reviews.
       const deckMode = mode === 'review' ? 'review'
+        : mode === 'new' ? 'new'
         : mode === 'learn' ? 'learn'
-        : mode === 'context' ? 'all' : 'all';
+        : 'all';
       cards = await api.deck({
         p_learner_id: S.learner.id,
         p_set_ids: setIds,
         p_mode: deckMode,
         p_limit: Math.max(limit, 120),
-        p_new_limit: newLimit ?? (mode === 'learn' ? 20 : 0)
+        p_new_limit: newLimit ?? (mode === 'learn' || mode === 'new' ? 20 : 0)
       });
     }
     if (!cards.length) {
@@ -546,8 +550,8 @@ async function startStudy({ mode, sets = null, newLimit = null, limit = 40 }) {
       setNav('today');
       return;
     }
-    // for the learn mode keep the deck order; elsewhere mix it up
-    const pool = mode === 'learn' || mode === 'review' ? cards : shuffle(cards);
+    // learning follows the deck order (easier words first); elsewhere mix it up
+    const pool = ['learn', 'new', 'review'].includes(mode) ? cards : shuffle(cards);
     const items = buildSession(pool, {
       mode: mode === 'review' ? 'learn' : mode,
       dir: S.dir,
